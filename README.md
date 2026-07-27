@@ -63,9 +63,13 @@ No secrets in Bicep parameters.
 collectors/     Azure Functions app — 4 timer-triggered collectors (5 tables; stale
                  devices is derived from the same pull as compliance)
 app/             FastAPI dashboard — server-rendered pages, demo mode, live mode
+                 app/Dockerfile, .dockerignore — EP-5 multi-stage container image
 kql/             13 documented KQL queries against the custom tables
-infra/           Bicep: Log Analytics + DCR/DCE, Function App, App Service, App Insights
-.github/workflows/  ci.yml (ruff + pytest + bicep lint), deploy.yml (OIDC, gated)
+infra/           Bicep: Log Analytics + DCR/DCE, Function App, App Service, App Insights,
+                 ACR + Container Apps (EP-5, modules/containerApps.bicep)
+docker-compose.yml  EP-5 local demo-mode container run
+.github/workflows/  ci.yml (ruff + pytest + bicep lint), deploy.yml (App Service, OIDC,
+                 gated), image.yml (build + Trivy scan + ACR push, OIDC, gated)
 ```
 
 ## Collectors
@@ -208,12 +212,155 @@ cd collectors; py -3.11 -m venv .venv; .\.venv\Scripts\pip install -r requiremen
 
 # app (demo mode)
 cd ..\app; py -3.11 -m venv .venv; .\.venv\Scripts\pip install -r requirements-dev.txt
-$env:DEMO_DATA="1"; .\.venv\Scripts\pytest -q   # 30 passed
+$env:DEMO_DATA="1"; .\.venv\Scripts\pytest -q   # 31 passed (incl. /healthz)
 .\.venv\Scripts\ruff check .   # All checks passed
+
+# container image (EP-5)
+docker build -t secdash-web:local -f app\Dockerfile app   # 256MB
+docker run --rm -p 8000:8000 -e DEMO_DATA=1 secdash-web:local
+curl http://127.0.0.1:8000/healthz   # {"status":"ok"}
+trivy image --severity HIGH,CRITICAL --exit-code 1 --ignorefile app\.trivyignore secdash-web:local
 ```
 
 CI (`.github/workflows/ci.yml`) runs both suites plus `az bicep build` on
 every push/PR to `dev` and `master`.
+
+## Containers (EP-5)
+
+The dashboard (`app/`) is now containerized. Project 5 of the program
+(`../05-containerization`, `aks-sandbox` repo) covers the Kubernetes stretch
+goal — this repo owns the image, its registry, and its primary managed
+runtime.
+
+### Image
+
+`app/Dockerfile` is a two-stage build:
+
+1. **builder** (`python:3.11-slim`) creates an isolated venv at
+   `/opt/venv` and installs `app/requirements.txt` into it.
+2. **runtime** (fresh `python:3.11-slim`) copies only that venv plus the
+   `app/app` package, strips the pip/setuptools/wheel bootstrapped by both
+   `python -m venv` and the base image itself (never needed at runtime —
+   only used to build the image), and runs as a non-root `appuser`
+   (uid/gid 1000).
+
+`HEALTHCHECK` hits the app's `/healthz` route (added in `app/app/main.py` —
+a dependency-free liveness probe, no auth or data-source dependency) using
+Python's stdlib `urllib` rather than `curl`, so no extra OS packages are
+installed in the runtime stage.
+
+**Locally verified** (Docker Desktop, this build):
+
+```
+docker build -t secdash-web:local -f app/Dockerfile app
+# Image size: 256MB (target: < 300MB)
+docker run --rm -p 8000:8000 -e DEMO_DATA=1 secdash-web:local
+curl http://127.0.0.1:8000/healthz   # {"status":"ok"}, HTTP 200
+docker inspect secdash-smoke --format "{{.Config.User}}"   # appuser
+```
+
+`docker-compose.yml` (repo root) wraps the same build for a one-command
+local demo run: `docker compose up --build`.
+
+### Image CI (`.github/workflows/image.yml`)
+
+Gated identically to `deploy.yml`: `workflow_dispatch` only, no push
+trigger, requires the target GitHub Environment (`dev`/`production`) with
+required reviewers configured in **Settings → Environments** as the
+approval gate, and OIDC federated credentials (no stored client secret).
+The build + Trivy scan job (`build-scan`) needs no cloud credentials and
+runs regardless of approval; only the ACR push job (`push-acr`) is gated
+behind the environment, since that's the step needing OIDC.
+
+- **Build:** `docker build -f app/Dockerfile app`.
+- **Scan:** [Trivy](https://trivy.dev) (`aquasecurity/trivy-action`),
+  `--severity HIGH,CRITICAL --exit-code 1` — the job fails the build on any
+  un-ignored HIGH/CRITICAL finding.
+- **Allow-list:** `app/.trivyignore` — verified locally (`trivy image
+  --severity HIGH,CRITICAL secdash-web:local`, run as part of this build)
+  to contain **12 documented CVE IDs**, every one an OS-level package in
+  the `python:3.11-slim` base (perl, util-linux, gzip, libacl1, ncurses)
+  with **no fix currently shipped by Debian** and **not exercised by the
+  app** (single non-root `uvicorn` process; no shell, tar extraction, or
+  Perl in the request path). See the file's header comment for the
+  per-CVE rationale and the re-audit policy. Two other findings Trivy
+  originally flagged (`wheel`, `jaraco.context`, vendored inside the base
+  image's own system pip) were fixed by removal rather than allow-listed,
+  since stripping unused system pip/setuptools was already happening for
+  image-size reasons.
+- **Push:** `az acr login` (OIDC) then `docker push` to
+  `secdash<environment>acr.azurecr.io/secdash-web:<sha>` and `:latest` —
+  registry name matches `infra/main.bicep`'s `acrName` naming formula
+  exactly (documented in both places; keep them in sync if either changes).
+
+### Infra (`infra/modules/containerApps.bicep`)
+
+Extends `infra/main.bicep` (still the single naming source of truth — the
+module receives every resource name as an explicit param, same convention
+as every other module in this repo):
+
+- **ACR** (Basic SKU, `adminUserEnabled: false` — identity-based pulls
+  only).
+- **Container Apps managed environment** (Consumption workload profile
+  only — no dedicated profiles), wired to the existing Log Analytics
+  workspace via `listKeys()` for its shared key, the same pattern
+  `modules/functionApp.bicep` already uses for its storage account
+  connection string.
+- **Container App**: external ingress on port 8000, system-assigned
+  managed identity, liveness/readiness probes against `/healthz`,
+  `minReplicas: 0` (scale-to-zero when idle), `0.25` vCPU / `0.5Gi`
+  memory. Defaults `containerImage` to Microsoft's public ACA quickstart
+  image so the environment can be deployed before the first `image.yml`
+  push; swap to the real ACR tag once one exists.
+- **RBAC** (in `main.bicep`, alongside the existing DCR/workspace role
+  assignments): the Container App's managed identity gets **AcrPull**
+  scoped to just this ACR, and **Log Analytics Reader** scoped to just
+  the workspace — identical shape to the existing web app's role
+  assignment, since it's the same FastAPI app.
+
+Validated with `az bicep build --file infra/main.bicep` (compiles clean,
+only the same class of length warnings already present for
+`functionStorageAccountName`) — **not deployed**, no cloud calls made as
+part of this build.
+
+`modules/appService.bicep` (the existing Linux App Service) is left in
+place for now — see "ACA vs AKS" below for why the App Service isn't
+deleted yet, and the TODOs for the follow-through once ACA is validated
+against a real subscription.
+
+### ACA vs AKS — the decision
+
+**Deployed here: Azure Container Apps (consumption).** For a single
+stateless FastAPI service with no need for custom networking, sidecars,
+or fine-grained scheduling control, ACA gives everything that matters —
+managed ingress, scale-to-zero, managed identity, KEDA-based autoscaling —
+without owning a control plane, node pools, or upgrade cadence. Zero
+idle-cost floor (consumption plan) fits a portfolio project's budget far
+better than AKS's per-node bill, which keeps accruing whether or not
+anyone is looking at the dashboard.
+
+**AKS stretch goal (`aks-sandbox` repo, `05-containerization`
+project):** built to demonstrate the skill, not because this workload
+needs it. AKS earns its keep when you have *multiple* services that need
+to share a cluster's networking/RBAC boundary, workloads needing
+DaemonSets/StatefulSets/custom schedulers/service mesh, or an
+organization standardizing all workloads on one Kubernetes control plane
+regardless of individual service shape. None of that applies to one
+dashboard — hence "1-node AKS sandbox: deploy, capture evidence, tear
+down same day" rather than a running production cluster.
+
+**Rule of thumb applied:** reach for Container Apps first for anything
+that's "a container that needs to run and be reachable"; reach for AKS
+when the *platform* requirements (not any single app) demand
+Kubernetes-specific primitives, or when you're already operating a
+cluster and marginal-cost of one more workload beats managing another
+platform.
+
+**Not yet done (see TODOs below):** actually deploying ACA from the
+pipeline and retiring the App Service — this build only adds and
+locally validates the Bicep/CI/image, per the plan's constraint that
+cloud deployment stays out of scope until the user provisions credentials
+and a resource group.
 
 ## Screenshots
 
@@ -245,3 +392,19 @@ running in demo mode once the user reviews the app locally —
 - Consider whether `security/secureScores` needs its own dashboard view
   (currently only a home-page sparkline) — the plan's 5 core views don't
   list it explicitly, but the collector and KQL query already exist.
+- **EP-5 (Containers):** same "not run against a real subscription" caveat
+  applies to `image.yml` and `infra/modules/containerApps.bicep` — only
+  local `docker build`/`docker run`/Trivy and `az bicep build` were
+  exercised. Once you provision the OIDC service principal for `image.yml`
+  (can reuse `deploy.yml`'s, same `AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/
+  `AZURE_SUBSCRIPTION_ID` GitHub Environment variables) and deploy
+  `infra/main.bicep`: (1) run `image.yml` to get a real image in ACR, (2)
+  redeploy `main.bicep` with `containerImage` pointed at that tag, (3)
+  once the Container App is confirmed serving traffic correctly, remove
+  `modules/appService.bicep` and its role assignment from `main.bicep` and
+  retire the App Service resource — the plan's story 3 acceptance
+  criterion ("old hosting retired") is deliberately **not** done yet since
+  it's destructive and unverifiable without a real deployment.
+- The `aks-sandbox` repo (`../05-containerization`) covers the AKS stretch
+  goal: Helm chart, 1-node AKS Bicep, deploy/teardown scripts. Also not
+  exercised against a real subscription — see that repo's README.
