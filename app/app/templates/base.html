@@ -13,11 +13,16 @@
       {{ app_title }}
       {% if demo_mode %}<span class="demo-badge">Demo data</span>{% endif %}
     </div>
-    <div class="user-badge">Signed in as {{ user.display_name }}</div>
+    <div class="user-badge">
+      {% if data_as_of is not none %}
+      <span class="data-freshness">Data as of {{ data_as_of.last_ingest }}</span> &middot;
+      {% endif %}
+      Signed in as {{ user.display_name }}
+    </div>
   </header>
   <nav class="app-nav">
     {% for path, label in nav_items %}
-      <a href="{{ path }}" class="{{ 'active' if path == active_path else '' }}">{{ label }}</a>
+      <a href="{{ path }}" class="{{ 'active' if path == active_path else '' }}" {% if path == active_path %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
   <main>

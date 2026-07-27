@@ -216,6 +216,31 @@ def gen_automation_failures():
     return rows
 
 
+COLLECTOR_TABLES = [
+    "SecDeviceCompliance_CL",
+    "SecDefenderAlerts_CL",
+    "SecSecureScore_CL",
+    "SecStaleDevices_CL",
+    "SecSignInFailures_CL",
+]
+
+
+def gen_collector_health():
+    rows = []
+    for table in COLLECTOR_TABLES:
+        minutes_ago = random.randint(4, 40)  # all collectors healthy, well under the ~120min alert threshold
+        last_ingest = NOW - timedelta(minutes=minutes_ago)
+        rows.append(
+            {
+                "table_name": table,
+                "last_ingest": last_ingest.isoformat(),
+                "minutes_since_last_ingest": minutes_ago,
+            }
+        )
+    rows.sort(key=lambda r: r["minutes_since_last_ingest"], reverse=True)
+    return rows
+
+
 if __name__ == "__main__":
     FIXTURES_DIR.mkdir(parents=True, exist_ok=True)
     write("compliance_trend.json", gen_compliance_trend())
@@ -226,3 +251,4 @@ if __name__ == "__main__":
     write("secure_score_trend.json", gen_secure_score_trend())
     write("automation_summary.json", gen_automation_summary())
     write("automation_failures.json", gen_automation_failures())
+    write("collector_health.json", gen_collector_health())

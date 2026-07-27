@@ -47,3 +47,9 @@ class SecurityDataSource(Protocol):
     def automation_recent_failures(self) -> list[dict[str, Any]]:
         """Rows: time (ISO str), action_type, target_upn, detail_message."""
         ...
+
+    def collector_health(self) -> list[dict[str, Any]]:
+        """Rows: table_name, last_ingest (ISO str|None), minutes_since_last_ingest
+        (int|None). One row per collector-owned table (kql/12_collector_health.kql);
+        a table with no rows yet (e.g. not provisioned) reports last_ingest=None."""
+        ...

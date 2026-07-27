@@ -17,6 +17,28 @@
   <p class="empty-state">No ASR-tagged alerts in the current window.</p>
   {% endif %}
 </div>
+
+<div class="card table-scroll">
+  {% if rows %}
+  <table class="data-table">
+    <thead>
+      <tr><th scope="col">Rule</th><th scope="col">Current 7 days</th><th scope="col">Prior 7 days</th><th scope="col">% change</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.rule_name }}</td>
+        <td>{{ row.current_hits }}</td>
+        <td>{{ row.prior_hits }}</td>
+        <td>{{ "%.1f"|format(row.percent_change) + "%" if row.percent_change is not none else "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty-state">No ASR-tagged alerts in the current window.</p>
+  {% endif %}
+</div>
 {% endblock %}
 
 {% block scripts %}

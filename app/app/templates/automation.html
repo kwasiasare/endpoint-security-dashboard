@@ -18,6 +18,8 @@
     <span><span class="legend-swatch" style="background: var(--status-critical)"></span>Failed</span>
     <span><span class="legend-swatch" style="background: var(--status-warning)"></span>Skipped</span>
   </div>
+  {% elif table_unavailable %}
+  <p class="empty-state">EP-1 audit table not yet available. This page will populate once IdentityAutomationAudit_CL is provisioned.</p>
   {% else %}
   <p class="empty-state">No automation runs recorded in the last 7 days.</p>
   {% endif %}
@@ -28,7 +30,7 @@
   <div class="table-scroll">
     {% if failures %}
     <table class="data-table">
-      <thead><tr><th>Time</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
+      <thead><tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Detail</th></tr></thead>
       <tbody>
         {% for row in failures %}
         <tr>
@@ -40,6 +42,8 @@
         {% endfor %}
       </tbody>
     </table>
+    {% elif table_unavailable %}
+    <p class="empty-state">EP-1 audit table not yet available.</p>
     {% else %}
     <p class="empty-state">No failures in the last 14 days.</p>
     {% endif %}

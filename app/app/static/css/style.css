@@ -258,6 +258,26 @@ table.data-table tbody tr:hover td {
   padding: 1rem 0;
 }
 
+.error-state {
+  border-color: color-mix(in srgb, var(--status-critical) 40%, var(--border));
+  background: color-mix(in srgb, var(--status-critical) 6%, var(--surface-1));
+}
+
+.error-state h1 {
+  color: var(--status-critical);
+}
+
+.error-state p {
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.data-freshness {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 footer.app-footer {
   max-width: 1100px;
   margin: 0 auto;

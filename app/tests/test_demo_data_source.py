@@ -12,6 +12,7 @@ REQUIRED_KEYS = {
     "secure_score_trend": {"time", "percentage_score"},
     "automation_activity_summary": {"action_type", "total_runs", "succeeded", "failed", "skipped", "success_percentage"},
     "automation_recent_failures": {"time", "action_type", "target_upn", "detail_message"},
+    "collector_health": {"table_name", "last_ingest", "minutes_since_last_ingest"},
 }
 
 

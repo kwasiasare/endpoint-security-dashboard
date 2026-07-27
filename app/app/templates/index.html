@@ -7,31 +7,35 @@
 <div class="stat-grid">
   <div class="stat-tile">
     <div class="label">Device compliance</div>
-    <div class="value {{ 'status-good' if latest_compliance_pct and latest_compliance_pct >= 90 else ('status-warning' if latest_compliance_pct and latest_compliance_pct >= 75 else 'status-critical') }}">
+    <div class="value {{ 'status-good' if latest_compliance_pct is not none and latest_compliance_pct >= 90 else ('status-warning' if latest_compliance_pct is not none and latest_compliance_pct >= 75 else 'status-critical' if latest_compliance_pct is not none else '') }}">
       {{ "%.1f"|format(latest_compliance_pct) if latest_compliance_pct is not none else "—" }}%
     </div>
   </div>
   <div class="stat-tile">
     <div class="label">Secure score</div>
-    <div class="value {{ 'status-good' if latest_score_pct and latest_score_pct >= 70 else ('status-warning' if latest_score_pct and latest_score_pct >= 50 else 'status-critical') }}">
+    <div class="value {{ 'status-good' if latest_score_pct is not none and latest_score_pct >= 70 else ('status-warning' if latest_score_pct is not none and latest_score_pct >= 50 else 'status-critical' if latest_score_pct is not none else '') }}">
       {{ "%.1f"|format(latest_score_pct) if latest_score_pct is not none else "—" }}%
     </div>
   </div>
   <div class="stat-tile">
     <div class="label">Open high-severity alerts</div>
-    <div class="value {{ 'status-critical' if high_severity_open else 'status-good' }}">{{ high_severity_open }}</div>
+    <div class="value {{ 'status-critical' if high_severity_open is not none and high_severity_open > 0 else 'status-good' }}">{{ high_severity_open if high_severity_open is not none else "—" }}</div>
   </div>
   <div class="stat-tile">
     <div class="label">Stale devices (30d+)</div>
-    <div class="value {{ 'status-warning' if stale_device_count else 'status-good' }}">{{ stale_device_count }}</div>
+    <div class="value {{ 'status-warning' if stale_device_count is not none and stale_device_count > 0 else 'status-good' }}">{{ stale_device_count if stale_device_count is not none else "—" }}</div>
   </div>
 </div>
 
 <div class="card">
   <h2>Secure score, last 30 days</h2>
+  {% if score_trend %}
   <div class="chart-wrap" style="height: 220px;">
     <canvas id="scoreSparkline" role="img" aria-label="Secure score percentage over the last 30 days"></canvas>
   </div>
+  {% else %}
+  <p class="empty-state">No secure score data ingested yet.</p>
+  {% endif %}
 </div>
 
 <div class="card">
@@ -50,25 +54,27 @@ const scoreTrend = {{ score_trend | tojson }};
 </script>
 <script src="/static/js/dashboard.js"></script>
 <script>
-const scoreOptions = dashboardCharts.baseOptions();
-scoreOptions.scales.y.beginAtZero = false;
+if (scoreTrend.length) {
+  const scoreOptions = dashboardCharts.baseOptions();
+  scoreOptions.scales.y.beginAtZero = false;
 
-new Chart(document.getElementById("scoreSparkline"), {
-  type: "line",
-  data: {
-    labels: scoreTrend.map((r) => new Date(r.time).toLocaleDateString(undefined, { month: "short", day: "numeric" })),
-    datasets: [{
-      label: "Secure score %",
-      data: scoreTrend.map((r) => r.percentage_score),
-      borderColor: dashboardCharts.palette.series[0],
-      backgroundColor: dashboardCharts.palette.series[0],
-      borderWidth: 2,
-      pointRadius: 0,
-      pointHoverRadius: 4,
-      tension: 0.25,
-    }],
-  },
-  options: scoreOptions,
-});
+  new Chart(document.getElementById("scoreSparkline"), {
+    type: "line",
+    data: {
+      labels: scoreTrend.map((r) => new Date(r.time).toLocaleDateString(undefined, { month: "short", day: "numeric" })),
+      datasets: [{
+        label: "Secure score %",
+        data: scoreTrend.map((r) => r.percentage_score),
+        borderColor: dashboardCharts.palette.series[0],
+        backgroundColor: dashboardCharts.palette.series[0],
+        borderWidth: 2,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        tension: 0.25,
+      }],
+    },
+    options: scoreOptions,
+  });
+}
 </script>
 {% endblock %}

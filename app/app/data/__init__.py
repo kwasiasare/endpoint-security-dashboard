@@ -17,6 +17,10 @@ def get_data_source() -> SecurityDataSource:
     """FastAPI dependency: returns the demo or live data source based on
     ``DEMO_DATA``. Cached (one instance per process) since both
     implementations are stateless / hold only a client handle.
+
+    Required settings are validated once at startup (``app.main.create_app``
+    calls ``config.validate_settings``), so ``settings.log_analytics_workspace_id``
+    is guaranteed non-empty here whenever ``demo_mode`` is false.
     """
     settings = get_settings()
     if settings.demo_mode:
@@ -26,8 +30,4 @@ def get_data_source() -> SecurityDataSource:
 
     from app.data.live import LogAnalyticsDataSource
 
-    if not settings.log_analytics_workspace_id:
-        raise RuntimeError(
-            "LOG_ANALYTICS_WORKSPACE_ID must be set when DEMO_DATA is not enabled."
-        )
     return LogAnalyticsDataSource(workspace_id=settings.log_analytics_workspace_id)

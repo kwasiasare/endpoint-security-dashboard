@@ -76,3 +76,30 @@ def test_healthz_returns_ok(client):
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_data_freshness_shown_in_header(client):
+    response = client.get("/")
+
+    assert "Data as of" in response.text
+
+
+def test_automation_nav_item_hidden_by_default(client):
+    response = client.get("/")
+
+    assert "Automation Activity" not in response.text
+
+
+def test_automation_page_still_reachable_directly_when_nav_hidden(client):
+    # The feature flag only hides the nav link — an operator who knows the
+    # URL (or is validating the page before flipping the flag on) can still
+    # load it directly.
+    response = client.get("/automation")
+
+    assert response.status_code == 200
+
+
+def test_active_nav_link_has_aria_current(client):
+    response = client.get("/compliance")
+
+    assert 'href="/compliance" class="active" aria-current="page"' in response.text

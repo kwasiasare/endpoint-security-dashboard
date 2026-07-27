@@ -13,6 +13,31 @@
   <p class="empty-state">No compliance data ingested yet.</p>
   {% endif %}
 </div>
+
+<div class="card table-scroll">
+  {% if rows %}
+  <table class="data-table">
+    <thead>
+      <tr><th scope="col">Hour</th><th scope="col">Compliant</th><th scope="col">Non-compliant</th><th scope="col">In grace period</th><th scope="col">Other</th><th scope="col">Total</th><th scope="col">Compliance %</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.time }}</td>
+        <td>{{ row.compliant }}</td>
+        <td>{{ row.non_compliant }}</td>
+        <td>{{ row.in_grace_period }}</td>
+        <td>{{ row.other }}</td>
+        <td>{{ row.total }}</td>
+        <td>{{ row.compliance_percentage }}%</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty-state">No compliance data ingested yet.</p>
+  {% endif %}
+</div>
 {% endblock %}
 
 {% block scripts %}

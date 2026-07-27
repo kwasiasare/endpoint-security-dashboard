@@ -45,3 +45,6 @@ class DemoDataSource:
 
     def automation_recent_failures(self) -> list[dict[str, Any]]:
         return _load("automation_failures.json")
+
+    def collector_health(self) -> list[dict[str, Any]]:
+        return _load("collector_health.json")
