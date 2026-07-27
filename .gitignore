@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Virtual environments (never committed; project venv lives outside the repo
+# entirely, in the scratchpad — see README "Testing")
+.venv/
+venv/
+venv-p4/
+
+# Azure Functions / local secrets — never commit real settings
+local.settings.json
+.env
+.env.*
+!.env.demo.example
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Bicep build output
+*.json.bak
+/tmp/
