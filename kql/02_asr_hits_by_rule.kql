@@ -9,11 +9,11 @@
 //   rule" bar chart.
 let currentWindow = SecDefenderAlerts_CL
     | where isnotempty(AsrRuleName)
-    | where TimeGenerated >= ago(7d)
+    | where todatetime(CreatedDateTime) >= ago(7d)
     | summarize CurrentHits = count() by AsrRuleName;
 let priorWindow = SecDefenderAlerts_CL
     | where isnotempty(AsrRuleName)
-    | where TimeGenerated between (ago(14d) .. ago(7d))
+    | where todatetime(CreatedDateTime) between (ago(14d) .. ago(7d))
     | summarize PriorHits = count() by AsrRuleName;
 currentWindow
 | join kind=fullouter priorWindow on AsrRuleName

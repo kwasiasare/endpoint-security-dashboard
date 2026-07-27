@@ -4,7 +4,7 @@
 // Expected output: one row per severity with total and open counts. Powers
 //   the "alert severity mix" donut/bar chart.
 SecDefenderAlerts_CL
-| where TimeGenerated >= ago(30d)
+| where todatetime(CreatedDateTime) >= ago(30d)
 | summarize
     TotalAlerts = count(),
     OpenAlerts = countif(Status in ("new", "inProgress"))

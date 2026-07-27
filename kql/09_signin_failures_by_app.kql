@@ -5,7 +5,7 @@
 //   ConditionalAccessStatus == "failure" specifically (vs. plain bad
 //   credentials/MFA issues).
 SecSignInFailures_CL
-| where TimeGenerated >= ago(7d)
+| where todatetime(CreatedDateTime) >= ago(7d)
 | summarize
     TotalFailures = count(),
     CAFailures = countif(ConditionalAccessStatus == "failure"),

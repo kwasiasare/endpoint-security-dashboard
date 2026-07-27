@@ -6,10 +6,12 @@
 //   failure count and the most common failure reason. Powers the "CA failure
 //   hotspots" table/heatmap view.
 SecSignInFailures_CL
-| where TimeGenerated >= ago(24h)
-| summarize
-    FailureCount = count(),
-    TopFailureReason = top(1, FailureReason)
-    by AppDisplayName, Location = coalesce(Location, "Unknown")
+| where todatetime(CreatedDateTime) >= ago(24h)
+| summarize c = count() by AppDisplayName, Location = coalesce(Location, "Unknown"), FailureReason
+// arg_max(c, FailureReason) returns the row's `c` (max count) and its
+// FailureReason under their own column names, not the `TopFailureReason`
+// alias — rename explicitly in the following project.
+| summarize FailureCount = sum(c), arg_max(c, FailureReason) by AppDisplayName, Location
+| project AppDisplayName, Location, FailureCount, TopFailureReason = FailureReason
 | order by FailureCount desc
 | take 25

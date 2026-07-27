@@ -4,7 +4,7 @@
 // Expected output: one row per category with alert count and average
 //   resolution time in hours (null where nothing in the window resolved).
 SecDefenderAlerts_CL
-| where TimeGenerated >= ago(7d)
+| where todatetime(CreatedDateTime) >= ago(7d)
 | extend ResolutionHours = iff(
     Status == "resolved" and isnotempty(LastUpdateDateTime),
     datetime_diff('minute', todatetime(LastUpdateDateTime), todatetime(CreatedDateTime)) / 60.0,

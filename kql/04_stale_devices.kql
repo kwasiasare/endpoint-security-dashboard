@@ -5,6 +5,6 @@
 //   device, sorted by longest since last sync. Powers the "stale devices"
 //   table view.
 SecStaleDevices_CL
-| where TimeGenerated == toscalar(SecStaleDevices_CL | summarize max(TimeGenerated))
+| where TimeGenerated == toscalar(SecStaleDevices_CL | where TimeGenerated >= ago(2d) | summarize max(TimeGenerated))
 | project DeviceName, OwnerUPN, OperatingSystem, ComplianceState, LastSyncDateTime, DaysSinceSync
 | order by DaysSinceSync desc

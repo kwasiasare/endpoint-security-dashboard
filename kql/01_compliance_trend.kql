@@ -10,7 +10,7 @@ SecDeviceCompliance_CL
     NonCompliant = countif(ComplianceState == "noncompliant"),
     InGracePeriod = countif(ComplianceState == "inGracePeriod"),
     Other = countif(ComplianceState !in ("compliant", "noncompliant", "inGracePeriod")),
-    TotalDevices = dcount(DeviceId)
+    TotalDevices = count()
     by bin(TimeGenerated, 1h)
 | extend CompliancePercentage = round(100.0 * Compliant / TotalDevices, 1)
 | order by TimeGenerated asc

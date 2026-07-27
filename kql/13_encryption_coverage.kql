@@ -3,7 +3,7 @@
 // Table: SecDeviceCompliance_CL
 // Expected output: one row per OS with encrypted count, total count, and
 //   percentage encrypted, from the latest snapshot.
-let latest = toscalar(SecDeviceCompliance_CL | summarize max(TimeGenerated));
+let latest = toscalar(SecDeviceCompliance_CL | where TimeGenerated >= ago(2d) | summarize max(TimeGenerated));
 SecDeviceCompliance_CL
 | where TimeGenerated == latest
 | summarize

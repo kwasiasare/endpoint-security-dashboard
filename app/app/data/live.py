@@ -46,7 +46,7 @@ SecDeviceCompliance_CL
     NonCompliant = countif(ComplianceState == "noncompliant"),
     InGracePeriod = countif(ComplianceState == "inGracePeriod"),
     Other = countif(ComplianceState !in ("compliant", "noncompliant", "inGracePeriod")),
-    TotalDevices = dcount(DeviceId)
+    TotalDevices = count()
     by bin(TimeGenerated, 1h)
 | extend CompliancePercentage = round(100.0 * Compliant / TotalDevices, 1)
 | order by TimeGenerated asc
@@ -55,11 +55,11 @@ SecDeviceCompliance_CL
 _ASR_HITS_QUERY = """
 let currentWindow = SecDefenderAlerts_CL
     | where isnotempty(AsrRuleName)
-    | where TimeGenerated >= ago(7d)
+    | where todatetime(CreatedDateTime) >= ago(7d)
     | summarize CurrentHits = count() by AsrRuleName;
 let priorWindow = SecDefenderAlerts_CL
     | where isnotempty(AsrRuleName)
-    | where TimeGenerated between (ago(14d) .. ago(7d))
+    | where todatetime(CreatedDateTime) between (ago(14d) .. ago(7d))
     | summarize PriorHits = count() by AsrRuleName;
 currentWindow
 | join kind=fullouter priorWindow on AsrRuleName
@@ -73,7 +73,7 @@ currentWindow
 
 _ALERT_SEVERITY_MIX_QUERY = """
 SecDefenderAlerts_CL
-| where TimeGenerated >= ago(30d)
+| where todatetime(CreatedDateTime) >= ago(30d)
 | summarize
     TotalAlerts = count(),
     OpenAlerts = countif(Status in ("new", "inProgress"))
@@ -85,18 +85,17 @@ SecDefenderAlerts_CL
 
 _STALE_DEVICES_QUERY = """
 SecStaleDevices_CL
-| where TimeGenerated == toscalar(SecStaleDevices_CL | summarize max(TimeGenerated))
+| where TimeGenerated == toscalar(SecStaleDevices_CL | where TimeGenerated >= ago(2d) | summarize max(TimeGenerated))
 | project DeviceName, OwnerUPN, OperatingSystem, ComplianceState, LastSyncDateTime, DaysSinceSync
 | order by DaysSinceSync desc
 """
 
 _CA_FAILURE_HOTSPOTS_QUERY = """
 SecSignInFailures_CL
-| where TimeGenerated >= ago(24h)
-| summarize
-    FailureCount = count(),
-    TopFailureReason = top(1, FailureReason)
-    by AppDisplayName, Location = coalesce(Location, "Unknown")
+| where todatetime(CreatedDateTime) >= ago(24h)
+| summarize c = count() by AppDisplayName, Location = coalesce(Location, "Unknown"), FailureReason
+| summarize FailureCount = sum(c), arg_max(c, FailureReason) by AppDisplayName, Location
+| project AppDisplayName, Location, FailureCount, TopFailureReason = FailureReason
 | order by FailureCount desc
 | take 25
 """
@@ -129,6 +128,18 @@ IdentityAutomationAudit_CL
 | project TimeGenerated, ActionType, TargetUPN, DetailMessage
 | order by TimeGenerated desc
 | take 25
+"""
+
+_COLLECTOR_HEALTH_QUERY = """
+union isfuzzy=true
+    (SecDeviceCompliance_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecDeviceCompliance_CL"),
+    (SecDefenderAlerts_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecDefenderAlerts_CL"),
+    (SecSecureScore_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecSecureScore_CL"),
+    (SecStaleDevices_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecStaleDevices_CL"),
+    (SecSignInFailures_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecSignInFailures_CL")
+| extend MinutesSinceLastIngest = datetime_diff('minute', now(), LastIngest)
+| project TableName, LastIngest, MinutesSinceLastIngest
+| order by MinutesSinceLastIngest desc
 """
 
 
@@ -248,6 +259,17 @@ class LogAnalyticsDataSource:
                 "action_type": r["ActionType"],
                 "target_upn": r["TargetUPN"],
                 "detail_message": r["DetailMessage"],
+            }
+            for r in rows
+        ]
+
+    def collector_health(self) -> list[dict[str, Any]]:
+        rows = self._query(_COLLECTOR_HEALTH_QUERY)
+        return [
+            {
+                "table_name": r["TableName"],
+                "last_ingest": r["LastIngest"],
+                "minutes_since_last_ingest": r["MinutesSinceLastIngest"],
             }
             for r in rows
         ]

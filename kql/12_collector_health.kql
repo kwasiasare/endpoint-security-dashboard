@@ -5,7 +5,7 @@
 // Expected output: one row per table with the most recent TimeGenerated and
 //   minutes since that ingest. A row with MinutesSinceLastIngest well beyond
 //   ~120 (2x the hourly cadence) indicates a stuck or failing collector.
-union
+union isfuzzy=true
     (SecDeviceCompliance_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecDeviceCompliance_CL"),
     (SecDefenderAlerts_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecDefenderAlerts_CL"),
     (SecSecureScore_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecSecureScore_CL"),
