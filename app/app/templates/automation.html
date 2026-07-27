@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Automation Activity — {{ app_title }}{% endblock %}
+{% block content %}
+<h1>Automation activity</h1>
+<p class="subtitle">
+  Identity lifecycle automation runs (EP-1) in the last 7 days, by action type. Source:
+  <code>IdentityAutomationAudit_CL</code> (kql/10_automation_activity_summary.kql). Column names assume
+  EP-1's committed audit schema &mdash; see the project README's TODOs if that project's schema differs.
+</p>
+
+<div class="card">
+  {% if summary %}
+  <div class="chart-wrap">
+    <canvas id="automationChart" role="img" aria-label="Bar chart of automation runs by action type, split into succeeded, failed, skipped"></canvas>
+  </div>
+  <div class="legend-row">
+    <span><span class="legend-swatch" style="background: var(--status-good)"></span>Succeeded</span>
+    <span><span class="legend-swatch" style="background: var(--status-critical)"></span>Failed</span>
+    <span><span class="legend-swatch" style="background: var(--status-warning)"></span>Skipped</span>
+  </div>
+  {% else %}
+  <p class="empty-state">No automation runs recorded in the last 7 days.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Recent failures</h2>
+  <div class="table-scroll">
+    {% if failures %}
+    <table class="data-table">
+      <thead><tr><th>Time</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
+      <tbody>
+        {% for row in failures %}
+        <tr>
+          <td>{{ row.time }}</td>
+          <td>{{ row.action_type }}</td>
+          <td>{{ row.target_upn }}</td>
+          <td>{{ row.detail_message }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty-state">No failures in the last 14 days.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>const summary = {{ summary | tojson }};</script>
+<script src="/static/js/dashboard.js"></script>
+<script>
+if (summary.length) {
+  const opts = dashboardCharts.baseOptions();
+  opts.scales.x.stacked = true;
+  opts.scales.y.stacked = true;
+
+  new Chart(document.getElementById("automationChart"), {
+    type: "bar",
+    data: {
+      labels: summary.map((r) => r.action_type),
+      datasets: [
+        { label: "Succeeded", data: summary.map((r) => r.succeeded), backgroundColor: dashboardCharts.palette.status.good, borderRadius: 4, maxBarThickness: 40 },
+        { label: "Failed", data: summary.map((r) => r.failed), backgroundColor: dashboardCharts.palette.status.critical, borderRadius: 4, maxBarThickness: 40 },
+        { label: "Skipped", data: summary.map((r) => r.skipped), backgroundColor: dashboardCharts.palette.status.warning, borderRadius: 4, maxBarThickness: 40 },
+      ],
+    },
+    options: opts,
+  });
+}
+</script>
+{% endblock %}

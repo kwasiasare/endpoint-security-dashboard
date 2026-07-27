@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}ASR Hits by Rule — {{ app_title }}{% endblock %}
+{% block content %}
+<h1>Attack Surface Reduction (ASR) hits by rule</h1>
+<p class="subtitle">
+  Top 10 ASR rules by hit count, current vs. prior 7-day window. Source: <code>SecDefenderAlerts_CL</code>
+  (kql/02_asr_hits_by_rule.kql). ASR rule names are extracted from Defender alerts tagged with the
+  <code>attackSurfaceReductionRule</code> category — see the collector's licensing/design note in the project README.
+</p>
+
+<div class="card">
+  {% if rows %}
+  <div class="chart-wrap" style="height: 420px;">
+    <canvas id="asrChart" role="img" aria-label="Bar chart of ASR rule hit counts, current vs prior week"></canvas>
+  </div>
+  {% else %}
+  <p class="empty-state">No ASR-tagged alerts in the current window.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>const rows = {{ rows | tojson }};</script>
+<script src="/static/js/dashboard.js"></script>
+<script>
+if (rows.length) {
+  const opts = dashboardCharts.baseOptions();
+  opts.indexAxis = "y";
+  opts.plugins.legend.display = true;
+  opts.scales.x.beginAtZero = true;
+  delete opts.scales.y.beginAtZero;
+
+  new Chart(document.getElementById("asrChart"), {
+    type: "bar",
+    data: {
+      labels: rows.map((r) => r.rule_name),
+      datasets: [
+        {
+          label: "Current 7 days",
+          data: rows.map((r) => r.current_hits),
+          backgroundColor: dashboardCharts.palette.series[0],
+          borderRadius: 4,
+          maxBarThickness: 18,
+        },
+        {
+          label: "Prior 7 days",
+          data: rows.map((r) => r.prior_hits),
+          backgroundColor: dashboardCharts.palette.gridline,
+          borderRadius: 4,
+          maxBarThickness: 18,
+        },
+      ],
+    },
+    options: opts,
+  });
+}
+</script>
+{% endblock %}

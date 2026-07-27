@@ -1,0 +1,90 @@
+[
+  {
+    "device_name": "DT-HQ-002",
+    "owner_upn": "yaw.abena@contoso.com",
+    "operating_system": "Windows",
+    "compliance_state": "inGracePeriod",
+    "last_sync": "2026-01-22T09:00:00+00:00",
+    "days_since_sync": 186
+  },
+  {
+    "device_name": "LT-ACCRA-010",
+    "owner_upn": "efua.efua@contoso.com",
+    "operating_system": "Android",
+    "compliance_state": "compliant",
+    "last_sync": "2026-01-25T09:00:00+00:00",
+    "days_since_sync": 183
+  },
+  {
+    "device_name": "SRV-EDGE-008",
+    "owner_upn": "adjoa.abena@contoso.com",
+    "operating_system": "Android",
+    "compliance_state": "noncompliant",
+    "last_sync": "2026-01-28T09:00:00+00:00",
+    "days_since_sync": 180
+  },
+  {
+    "device_name": "LT-REMOTE-011",
+    "owner_upn": "akosua.kofi@contoso.com",
+    "operating_system": "Android",
+    "compliance_state": "noncompliant",
+    "last_sync": "2026-02-11T09:00:00+00:00",
+    "days_since_sync": 166
+  },
+  {
+    "device_name": "LT-LDN-003",
+    "owner_upn": "adjoa.yaw@contoso.com",
+    "operating_system": "macOS",
+    "compliance_state": "noncompliant",
+    "last_sync": "2026-02-28T09:00:00+00:00",
+    "days_since_sync": 149
+  },
+  {
+    "device_name": "SRV-EDGE-006",
+    "owner_upn": "kojo.yaw@contoso.com",
+    "operating_system": "Android",
+    "compliance_state": "inGracePeriod",
+    "last_sync": "2026-03-17T09:00:00+00:00",
+    "days_since_sync": 132
+  },
+  {
+    "device_name": "LT-REMOTE-007",
+    "owner_upn": "efua.abena@contoso.com",
+    "operating_system": "macOS",
+    "compliance_state": "inGracePeriod",
+    "last_sync": "2026-04-24T09:00:00+00:00",
+    "days_since_sync": 94
+  },
+  {
+    "device_name": "LT-REMOTE-001",
+    "owner_upn": "abena.kwame@contoso.com",
+    "operating_system": "iOS",
+    "compliance_state": "noncompliant",
+    "last_sync": "2026-05-16T09:00:00+00:00",
+    "days_since_sync": 72
+  },
+  {
+    "device_name": "DT-HQ-009",
+    "owner_upn": "yaw.efua@contoso.com",
+    "operating_system": "Android",
+    "compliance_state": "compliant",
+    "last_sync": "2026-06-03T09:00:00+00:00",
+    "days_since_sync": 54
+  },
+  {
+    "device_name": "LT-ACCRA-005",
+    "owner_upn": "kojo.akosua@contoso.com",
+    "operating_system": "iOS",
+    "compliance_state": "compliant",
+    "last_sync": "2026-06-10T09:00:00+00:00",
+    "days_since_sync": 47
+  },
+  {
+    "device_name": "DT-HQ-004",
+    "owner_upn": "adjoa.yaw@contoso.com",
+    "operating_system": "iOS",
+    "compliance_state": "compliant",
+    "last_sync": "2026-06-12T09:00:00+00:00",
+    "days_since_sync": 45
+  }
+]

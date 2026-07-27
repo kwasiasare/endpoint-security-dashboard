@@ -1,0 +1,62 @@
+[
+  {
+    "time": "2026-07-25T09:00:00+00:00",
+    "action_type": "RevokeSignInSessions",
+    "target_upn": "efua.akosua@contoso.com",
+    "detail_message": "Group membership removal blocked: user is the last owner"
+  },
+  {
+    "time": "2026-07-25T07:00:00+00:00",
+    "action_type": "ArchiveMailbox",
+    "target_upn": "kojo.akosua@contoso.com",
+    "detail_message": "Group membership removal blocked: user is the last owner"
+  },
+  {
+    "time": "2026-07-22T04:00:00+00:00",
+    "action_type": "ArchiveMailbox",
+    "target_upn": "akosua.yaw@contoso.com",
+    "detail_message": "Graph API returned 403: insufficient privileges on target mailbox"
+  },
+  {
+    "time": "2026-07-21T10:00:00+00:00",
+    "action_type": "ArchiveMailbox",
+    "target_upn": "yaw.kwabena@contoso.com",
+    "detail_message": "Group membership removal blocked: user is the last owner"
+  },
+  {
+    "time": "2026-07-20T03:00:00+00:00",
+    "action_type": "DisableUserAccount",
+    "target_upn": "yaw.yaw@contoso.com",
+    "detail_message": "User object not found (already deleted upstream)"
+  },
+  {
+    "time": "2026-07-17T09:00:00+00:00",
+    "action_type": "DisableUserAccount",
+    "target_upn": "kwabena.ama@contoso.com",
+    "detail_message": "Group membership removal blocked: user is the last owner"
+  },
+  {
+    "time": "2026-07-16T09:00:00+00:00",
+    "action_type": "RevokeSignInSessions",
+    "target_upn": "abena.kwame@contoso.com",
+    "detail_message": "User object not found (already deleted upstream)"
+  },
+  {
+    "time": "2026-07-15T22:00:00+00:00",
+    "action_type": "ArchiveMailbox",
+    "target_upn": "efua.akosua@contoso.com",
+    "detail_message": "User object not found (already deleted upstream)"
+  },
+  {
+    "time": "2026-07-15T20:00:00+00:00",
+    "action_type": "RevokeSignInSessions",
+    "target_upn": "kofi.kofi@contoso.com",
+    "detail_message": "Group membership removal blocked: user is the last owner"
+  },
+  {
+    "time": "2026-07-15T15:00:00+00:00",
+    "action_type": "DisableUserAccount",
+    "target_upn": "ama.adjoa@contoso.com",
+    "detail_message": "Graph API returned 403: insufficient privileges on target mailbox"
+  }
+]

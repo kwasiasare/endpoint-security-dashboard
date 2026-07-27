@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_title }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script src="/static/js/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="app-title">
+      {{ app_title }}
+      {% if demo_mode %}<span class="demo-badge">Demo data</span>{% endif %}
+    </div>
+    <div class="user-badge">Signed in as {{ user.display_name }}</div>
+  </header>
+  <nav class="app-nav">
+    {% for path, label in nav_items %}
+      <a href="{{ path }}" class="{{ 'active' if path == active_path else '' }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="app-footer">
+    EP-4 Security Reporting Dashboard &mdash; data from Log Analytics custom tables ingested by the
+    collectors Function App. {% if demo_mode %}Running in demo mode: all figures are synthetic fixture data, not a live tenant.{% endif %}
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

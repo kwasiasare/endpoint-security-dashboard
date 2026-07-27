@@ -1,0 +1,56 @@
+[
+  {
+    "app_display_name": "Microsoft Teams",
+    "location": "Accra, Greater Accra, GH",
+    "failure_count": 58,
+    "top_failure_reason": "MFA required but not completed"
+  },
+  {
+    "app_display_name": "SharePoint Online",
+    "location": "Unknown",
+    "failure_count": 51,
+    "top_failure_reason": "MFA required but not completed"
+  },
+  {
+    "app_display_name": "Azure Portal",
+    "location": "London, England, GB",
+    "failure_count": 51,
+    "top_failure_reason": "Blocked by Conditional Access policy"
+  },
+  {
+    "app_display_name": "Microsoft Teams",
+    "location": "Accra, Greater Accra, GH",
+    "failure_count": 46,
+    "top_failure_reason": "Invalid username or password"
+  },
+  {
+    "app_display_name": "SharePoint Online",
+    "location": "Unknown",
+    "failure_count": 41,
+    "top_failure_reason": "Blocked by Conditional Access policy"
+  },
+  {
+    "app_display_name": "SharePoint Online",
+    "location": "London, England, GB",
+    "failure_count": 35,
+    "top_failure_reason": "Blocked by Conditional Access policy"
+  },
+  {
+    "app_display_name": "Workday",
+    "location": "Kumasi, Ashanti, GH",
+    "failure_count": 32,
+    "top_failure_reason": "Invalid username or password"
+  },
+  {
+    "app_display_name": "SharePoint Online",
+    "location": "London, England, GB",
+    "failure_count": 10,
+    "top_failure_reason": "MFA required but not completed"
+  },
+  {
+    "app_display_name": "Microsoft Teams",
+    "location": "Unknown",
+    "failure_count": 3,
+    "top_failure_reason": "Legacy authentication blocked"
+  }
+]

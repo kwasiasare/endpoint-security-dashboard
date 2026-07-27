@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Alert Severity Mix — {{ app_title }}{% endblock %}
+{% block content %}
+<h1>Defender alert severity mix</h1>
+<p class="subtitle">Alerts in the last 30 days by severity, with the still-open share. Source: <code>SecDefenderAlerts_CL</code> (kql/03_alert_severity_mix.kql).</p>
+
+<div class="card">
+  {% if rows %}
+  <div class="chart-wrap">
+    <canvas id="severityChart" role="img" aria-label="Bar chart of alert counts by severity, split into open and resolved"></canvas>
+  </div>
+  <div class="legend-row">
+    <span><span class="legend-swatch" style="background: var(--status-critical)"></span>Open</span>
+    <span><span class="legend-swatch" style="background: var(--gridline)"></span>Resolved</span>
+  </div>
+  {% else %}
+  <p class="empty-state">No alerts recorded in the last 30 days.</p>
+  {% endif %}
+</div>
+
+<div class="card table-scroll">
+  <table class="data-table">
+    <thead><tr><th>Severity</th><th>Total</th><th>Open</th><th>Open %</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td><span class="badge severity-{{ row.severity }}">{{ row.severity }}</span></td>
+        <td>{{ row.total_alerts }}</td>
+        <td>{{ row.open_alerts }}</td>
+        <td>{{ row.open_percentage }}%</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>const rows = {{ rows | tojson }};</script>
+<script src="/static/js/dashboard.js"></script>
+<script>
+if (rows.length) {
+  const opts = dashboardCharts.baseOptions();
+
+  new Chart(document.getElementById("severityChart"), {
+    type: "bar",
+    data: {
+      labels: rows.map((r) => r.severity),
+      datasets: [
+        {
+          label: "Open",
+          data: rows.map((r) => r.open_alerts),
+          backgroundColor: rows.map((r) => dashboardCharts.severityColor[r.severity] || dashboardCharts.palette.series[0]),
+          borderRadius: 4,
+          maxBarThickness: 48,
+        },
+        {
+          label: "Resolved",
+          data: rows.map((r) => r.total_alerts - r.open_alerts),
+          backgroundColor: dashboardCharts.palette.gridline,
+          borderRadius: 4,
+          maxBarThickness: 48,
+        },
+      ],
+    },
+    options: (() => { opts.scales.x.stacked = true; opts.scales.y.stacked = true; return opts; })(),
+  });
+}
+</script>
+{% endblock %}

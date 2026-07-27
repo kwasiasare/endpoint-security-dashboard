@@ -1,0 +1,44 @@
+[
+  {
+    "rule_name": "Block executable content from email client and webmail",
+    "current_hits": 139,
+    "prior_hits": 33,
+    "percent_change": 321.2
+  },
+  {
+    "rule_name": "Block Office applications from creating child processes",
+    "current_hits": 98,
+    "prior_hits": 22,
+    "percent_change": 345.5
+  },
+  {
+    "rule_name": "Block credential stealing from LSASS",
+    "current_hits": 77,
+    "prior_hits": 94,
+    "percent_change": -18.1
+  },
+  {
+    "rule_name": "Block JavaScript/VBScript from launching downloaded executable content",
+    "current_hits": 76,
+    "prior_hits": 22,
+    "percent_change": 245.5
+  },
+  {
+    "rule_name": "Block persistence through WMI event subscription",
+    "current_hits": 61,
+    "prior_hits": 27,
+    "percent_change": 125.9
+  },
+  {
+    "rule_name": "Block Office communication apps from creating child processes",
+    "current_hits": 51,
+    "prior_hits": 19,
+    "percent_change": 168.4
+  },
+  {
+    "rule_name": "Use advanced protection against ransomware",
+    "current_hits": 13,
+    "prior_hits": 60,
+    "percent_change": -78.3
+  }
+]

@@ -1,0 +1,26 @@
+[
+  {
+    "severity": "high",
+    "total_alerts": 18,
+    "open_alerts": 6,
+    "open_percentage": 33.3
+  },
+  {
+    "severity": "medium",
+    "total_alerts": 47,
+    "open_alerts": 12,
+    "open_percentage": 25.5
+  },
+  {
+    "severity": "low",
+    "total_alerts": 63,
+    "open_alerts": 9,
+    "open_percentage": 14.3
+  },
+  {
+    "severity": "informational",
+    "total_alerts": 22,
+    "open_alerts": 1,
+    "open_percentage": 4.5
+  }
+]

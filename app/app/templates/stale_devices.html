@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Stale Devices — {{ app_title }}{% endblock %}
+{% block content %}
+<h1>Stale devices</h1>
+<p class="subtitle">Enrolled devices that haven't synced in 30+ days, longest-stale first. Source: <code>SecStaleDevices_CL</code> (kql/04_stale_devices.kql).</p>
+
+<div class="card table-scroll">
+  {% if rows %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Device</th><th>Owner</th><th>OS</th><th>Compliance</th><th>Last sync</th><th>Days stale</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.device_name }}</td>
+        <td>{{ row.owner_upn }}</td>
+        <td>{{ row.operating_system }}</td>
+        <td><span class="badge state-{{ row.compliance_state | lower }}">{{ row.compliance_state }}</span></td>
+        <td>{{ row.last_sync }}</td>
+        <td>{{ row.days_since_sync }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty-state">No stale devices &mdash; every enrolled device has synced within the threshold.</p>
+  {% endif %}
+</div>
+{% endblock %}

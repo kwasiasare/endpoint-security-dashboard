@@ -1,0 +1,42 @@
+[
+  {
+    "action_type": "NotifyManager",
+    "total_runs": 130,
+    "succeeded": 125,
+    "failed": 5,
+    "skipped": 0,
+    "success_percentage": 96.2
+  },
+  {
+    "action_type": "RevokeSignInSessions",
+    "total_runs": 95,
+    "succeeded": 92,
+    "failed": 3,
+    "skipped": 0,
+    "success_percentage": 96.8
+  },
+  {
+    "action_type": "DisableUserAccount",
+    "total_runs": 63,
+    "succeeded": 62,
+    "failed": 0,
+    "skipped": 1,
+    "success_percentage": 98.4
+  },
+  {
+    "action_type": "ArchiveMailbox",
+    "total_runs": 49,
+    "succeeded": 49,
+    "failed": 0,
+    "skipped": 0,
+    "success_percentage": 100.0
+  },
+  {
+    "action_type": "RemoveGroupMembership",
+    "total_runs": 29,
+    "succeeded": 27,
+    "failed": 2,
+    "skipped": 0,
+    "success_percentage": 93.1
+  }
+]

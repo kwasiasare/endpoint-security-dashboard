@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}CA Failure Hotspots — {{ app_title }}{% endblock %}
+{% block content %}
+<h1>Conditional Access failure hotspots</h1>
+<p class="subtitle">Sign-in failures in the last 24 hours by app and location. Source: <code>SecSignInFailures_CL</code> (kql/05_ca_failure_hotspots.kql).</p>
+
+<div class="card table-scroll">
+  {% if rows %}
+  <table class="data-table">
+    <thead>
+      <tr><th>Application</th><th>Location</th><th>Failures</th><th>Top failure reason</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.app_display_name }}</td>
+        <td>{{ row.location }}</td>
+        <td>{{ row.failure_count }}</td>
+        <td>{{ row.top_failure_reason }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty-state">No sign-in failures in the last 24 hours.</p>
+  {% endif %}
+</div>
+{% endblock %}

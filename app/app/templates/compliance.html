@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Compliance Trend — {{ app_title }}{% endblock %}
+{% block content %}
+<h1>Device compliance trend</h1>
+<p class="subtitle">Percentage of enrolled devices in a compliant state, last 14 days. Source: <code>SecDeviceCompliance_CL</code> (kql/01_compliance_trend.kql).</p>
+
+<div class="card">
+  {% if rows %}
+  <div class="chart-wrap">
+    <canvas id="complianceChart" role="img" aria-label="Line chart of device compliance percentage over the last 14 days"></canvas>
+  </div>
+  {% else %}
+  <p class="empty-state">No compliance data ingested yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>const rows = {{ rows | tojson }};</script>
+<script src="/static/js/dashboard.js"></script>
+<script>
+if (rows.length) {
+  const opts = dashboardCharts.baseOptions();
+  opts.scales.y.suggestedMin = 0;
+  opts.scales.y.suggestedMax = 100;
+  opts.plugins.tooltip.callbacks = {
+    label: (ctx) => `Compliant: ${ctx.parsed.y}% (${rows[ctx.dataIndex].compliant}/${rows[ctx.dataIndex].total} devices)`,
+  };
+
+  new Chart(document.getElementById("complianceChart"), {
+    type: "line",
+    data: {
+      labels: rows.map((r) => new Date(r.time).toLocaleDateString(undefined, { month: "short", day: "numeric" })),
+      datasets: [{
+        label: "Compliance %",
+        data: rows.map((r) => r.compliance_percentage),
+        borderColor: dashboardCharts.palette.series[0],
+        backgroundColor: dashboardCharts.palette.series[0],
+        borderWidth: 2,
+        pointRadius: 3,
+        pointHoverRadius: 5,
+        tension: 0.2,
+        fill: false,
+      }],
+    },
+    options: opts,
+  });
+}
+</script>
+{% endblock %}
