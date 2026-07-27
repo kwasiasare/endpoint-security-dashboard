@@ -32,7 +32,7 @@ jobs:
         run: ruff check .
 
       - name: Pytest
-        run: pytest -q --cov=shared --cov=collectors_impl --cov-report=term-missing
+        run: pytest -q --cov=shared --cov=collectors_impl --cov=function_app --cov-report=term-missing --cov-fail-under=75
 
   app:
     name: Dashboard app (ruff + pytest, demo mode)
@@ -58,7 +58,7 @@ jobs:
         run: ruff check .
 
       - name: Pytest
-        run: pytest -q --cov=app --cov-report=term-missing
+        run: pytest -q --cov=app --cov-report=term-missing --cov-fail-under=80
 
   bicep-lint:
     name: Bicep build (lint only, no deploy)

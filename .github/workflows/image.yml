@@ -1,20 +1,25 @@
 name: Container Image
 
-# Gated the same way deploy.yml is gated: workflow_dispatch only (no push
-# trigger), requiring the target GitHub Environment (dev/production) to
-# exist with required reviewers configured in repo Settings -> Environments
-# (not expressible in YAML) as the approval gate, plus OIDC federated
-# credentials for a deployment service principal (AZURE_CLIENT_ID /
-# AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID repo/environment variables — no
-# client secret stored anywhere). The build + Trivy scan steps run
-# regardless of environment approval (they need no cloud credentials); only
-# the ACR push is gated behind it, since that's the step that needs OIDC.
+# The build + Trivy scan job runs continuously (every PR and every push to
+# dev/master) so an image-breaking or newly-disclosed-CVE regression is
+# caught long before anyone deploys — it needs no cloud credentials. Only
+# the ACR push job is gated behind a manual workflow_dispatch, requiring the
+# target GitHub Environment (dev/prod) to exist with required reviewers
+# configured in repo Settings -> Environments (not expressible in YAML) as
+# the approval gate, plus OIDC federated credentials for a deployment
+# service principal (AZURE_CLIENT_ID / AZURE_TENANT_ID /
+# AZURE_SUBSCRIPTION_ID repo/environment variables — no client secret stored
+# anywhere).
 #
-# NOT wired up or exercised as part of the initial build (see README
-# "TODOs for the user"): this workflow requires real Azure credentials and
-# a real ACR instance, both out of scope until the user provisions them via
-# infra/main.bicep + infra/modules/containerApps.bicep.
+# The ACR push side is NOT wired up or exercised as part of the initial
+# build (see README "TODOs for the user"): it requires real Azure
+# credentials and a real ACR instance, both out of scope until the user
+# provisions them via infra/main.bicep + infra/modules/containerApps.bicep.
 on:
+  pull_request:
+    branches: [dev, master]
+  push:
+    branches: [dev, master]
   workflow_dispatch:
     inputs:
       environment:
@@ -22,7 +27,7 @@ on:
         required: true
         default: dev
         type: choice
-        options: [dev, production]
+        options: [dev, prod]
 
 permissions:
   id-token: write # required for OIDC federated login
@@ -81,6 +86,7 @@ jobs:
     name: Push to ACR (gated)
     runs-on: ubuntu-latest
     needs: build-scan
+    if: github.event_name == 'workflow_dispatch'
     environment: ${{ inputs.environment }}
     steps:
       - uses: actions/download-artifact@v4
