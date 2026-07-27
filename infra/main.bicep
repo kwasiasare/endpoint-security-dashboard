@@ -84,7 +84,7 @@ module appInsights 'modules/appInsights.bicep' = {
   params: {
     location: location
     appInsightsName: appInsightsName
-    logAnalyticsWorkspaceId: logAnalytics.outputs.workspaceId
+    logAnalyticsWorkspaceId: logAnalytics.outputs.workspaceResourceId
     tags: tags
   }
 }
@@ -112,7 +112,7 @@ module appService 'modules/appService.bicep' = {
     webAppName: webAppName
     planName: webAppPlanName
     appServicePlanSku: appServicePlanSku
-    logAnalyticsWorkspaceId: logAnalytics.outputs.workspaceId
+    logAnalyticsWorkspaceCustomerId: logAnalytics.outputs.workspaceCustomerId
     appInsightsConnectionString: appInsights.outputs.connectionString
     aadTenantId: aadTenantId
     aadClientId: webAadClientId
@@ -133,7 +133,9 @@ module containerApps 'modules/containerApps.bicep' = {
     containerAppEnvName: containerAppEnvName
     containerAppName: containerAppName
     logAnalyticsWorkspaceName: workspaceName
-    logAnalyticsWorkspaceIdForQuery: logAnalytics.outputs.workspaceId
+    logAnalyticsWorkspaceCustomerId: logAnalytics.outputs.workspaceCustomerId
+    aadTenantId: aadTenantId
+    aadClientId: webAadClientId
     containerImage: containerImage
     tags: tags
   }

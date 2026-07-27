@@ -13,8 +13,8 @@ param planName string
 @description('App Service plan SKU name (e.g. B1, P0v3).')
 param appServicePlanSku string = 'B1'
 
-@description('Resource ID of the Log Analytics workspace the app queries.')
-param logAnalyticsWorkspaceId string
+@description('Customer ID (workspace GUID) of the Log Analytics workspace the app queries via LogsQueryClient.query_workspace — NOT the ARM resource ID.')
+param logAnalyticsWorkspaceCustomerId string
 
 @description('Application Insights connection string.')
 @secure()
@@ -61,7 +61,7 @@ resource webApp 'Microsoft.Web/sites@2023-01-01' = {
       appCommandLine: 'uvicorn app.main:app --host 0.0.0.0 --port 8000'
       appSettings: [
         { name: 'DEMO_DATA', value: '0' }
-        { name: 'LOG_ANALYTICS_WORKSPACE_ID', value: logAnalyticsWorkspaceId }
+        { name: 'LOG_ANALYTICS_WORKSPACE_ID', value: logAnalyticsWorkspaceCustomerId }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
         { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'true' }
       ]
@@ -131,9 +131,59 @@ resource previewSlot 'Microsoft.Web/sites/slots@2023-01-01' = if (deployPreviewS
       appCommandLine: 'uvicorn app.main:app --host 0.0.0.0 --port 8000'
       appSettings: [
         { name: 'DEMO_DATA', value: '1' } // preview slot defaults to demo data until wired to a dev workspace
+        { name: 'LOG_ANALYTICS_WORKSPACE_ID', value: logAnalyticsWorkspaceCustomerId }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
         { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'true' }
       ]
+    }
+  }
+}
+
+// DEMO_DATA and LOG_ANALYTICS_WORKSPACE_ID are slot-sticky: swapping the
+// preview slot into production must not silently carry the preview slot's
+// demo-mode/workspace settings into prod, and vice versa.
+resource slotConfigNames 'Microsoft.Web/sites/config@2023-01-01' = {
+  parent: webApp
+  name: 'slotConfigNames'
+  properties: {
+    appSettingNames: [
+      'DEMO_DATA'
+      'LOG_ANALYTICS_WORKSPACE_ID'
+    ]
+  }
+}
+
+// Easy Auth for the preview slot — mirrors the production slot's
+// authsettingsV2 above so the preview slot is never left unauthenticated.
+resource previewSlotEasyAuth 'Microsoft.Web/sites/slots/config@2023-01-01' = if (deployPreviewSlot) {
+  parent: previewSlot
+  name: 'authsettingsV2'
+  properties: {
+    globalValidation: {
+      requireAuthentication: true
+      unauthenticatedClientAction: 'RedirectToLoginPage'
+      redirectToProvider: 'azureactivedirectory'
+    }
+    identityProviders: {
+      azureActiveDirectory: {
+        enabled: true
+        registration: {
+          clientId: aadClientId
+          openIdIssuer: issuer
+        }
+        validation: {
+          defaultAuthorizationPolicy: {
+            allowedApplications: [
+              aadClientId
+            ]
+          }
+        }
+      }
+    }
+    login: {
+      tokenStore: {
+        enabled: true
+      }
     }
   }
 }

@@ -102,6 +102,7 @@ var signInFailuresColumns = [
   { name: 'Location', type: 'string' }
   { name: 'DeviceOS', type: 'string' }
   { name: 'ClientAppUsed', type: 'string' }
+  { name: 'CreatedDateTime', type: 'string' }
 ]
 
 resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
@@ -253,7 +254,7 @@ resource dcr 'Microsoft.Insights/dataCollectionRules@2023-03-11' = {
   }
 }
 
-output workspaceId string = workspace.id
+output workspaceResourceId string = workspace.id
 output workspaceCustomerId string = workspace.properties.customerId
 output workspaceName string = workspace.name
 output dceEndpoint string = dce.properties.logsIngestion.endpoint

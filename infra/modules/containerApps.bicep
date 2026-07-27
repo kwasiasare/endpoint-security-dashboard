@@ -27,8 +27,14 @@ param containerAppName string
 @description('Name of the existing Log Analytics workspace (modules/logAnalytics.bicep) backing this Container Apps environment.')
 param logAnalyticsWorkspaceName string
 
-@description('Resource ID of the Log Analytics workspace the app queries at runtime (KQL via azure-monitor-query).')
-param logAnalyticsWorkspaceIdForQuery string
+@description('Customer ID (workspace GUID) of the Log Analytics workspace the app queries at runtime via LogsQueryClient.query_workspace (KQL via azure-monitor-query) — NOT the ARM resource ID.')
+param logAnalyticsWorkspaceCustomerId string
+
+@description('Entra tenant ID for the Container App auth (Entra ID) provider.')
+param aadTenantId string
+
+@description('Entra app registration (client) ID used for the Container App Entra ID auth provider — mirrors the App Service Easy Auth aadClientId param.')
+param aadClientId string
 
 @description('Full container image reference, e.g. <acrName>.azurecr.io/secdash-web:<tag>. Defaults to Microsoft\'s public ACA quickstart image so the environment/app can be deployed before the first image.yml push — swap to the real tag once one exists.')
 param containerImage string = 'mcr.microsoft.com/k8se/quickstart:latest'
@@ -115,7 +121,7 @@ resource containerApp 'Microsoft.App/containerApps@2023-05-01' = {
           }
           env: [
             { name: 'DEMO_DATA', value: '0' }
-            { name: 'LOG_ANALYTICS_WORKSPACE_ID', value: logAnalyticsWorkspaceIdForQuery }
+            { name: 'LOG_ANALYTICS_WORKSPACE_ID', value: logAnalyticsWorkspaceCustomerId }
           ]
           probes: [
             {
@@ -142,6 +148,37 @@ resource containerApp 'Microsoft.App/containerApps@2023-05-01' = {
       scale: {
         minReplicas: 0 // scale-to-zero when idle — consumption plan, cost control
         maxReplicas: 3
+      }
+    }
+  }
+}
+
+// Entra ID auth for the Container App — same shape as the App Service Easy
+// Auth in modules/appService.bicep (redirect unauthenticated browsers to
+// login). ACA has no "Easy Auth" umbrella; this authConfigs child resource
+// is the platform's equivalent.
+resource containerAppAuth 'Microsoft.App/containerApps/authConfigs@2023-05-01' = {
+  parent: containerApp
+  name: 'current'
+  properties: {
+    globalValidation: {
+      unauthenticatedClientAction: 'RedirectToLoginPage'
+      redirectToProvider: 'azureactivedirectory'
+    }
+    identityProviders: {
+      azureActiveDirectory: {
+        enabled: true
+        registration: {
+          clientId: aadClientId
+          openIdIssuer: 'https://sts.windows.net/${aadTenantId}/'
+        }
+        validation: {
+          defaultAuthorizationPolicy: {
+            allowedApplications: [
+              aadClientId
+            ]
+          }
+        }
       }
     }
   }
