@@ -1,0 +1,16 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "python",
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "GRAPH_TENANT_ID": "<dev-tenant-guid>",
+    "GRAPH_CLIENT_ID": "<app-registration-client-id>",
+    "GRAPH_CLIENT_SECRET": "<app-registration-client-secret-or-use-a-cert>",
+    "LOGS_DCE_ENDPOINT": "https://<dce-name>.<region>.ingest.monitor.azure.com",
+    "LOGS_DCR_IMMUTABLE_ID": "dcr-<immutable-id>",
+    "WATERMARK_CONTAINER": "collector-watermarks",
+    "STALE_DEVICE_THRESHOLD_DAYS": "30",
+    "SIGNIN_LOOKBACK_HOURS": "26",
+    "DEDUP_ID_CACHE_SIZE": "2000"
+  }
+}
