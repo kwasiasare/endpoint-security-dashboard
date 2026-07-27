@@ -4,8 +4,11 @@
 @description('Location for all resources in this module.')
 param location string
 
-@description('Name prefix used to derive resource names.')
-param namePrefix string
+@description('Web app resource name.')
+param webAppName string
+
+@description('App Service plan resource name for the web app.')
+param planName string
 
 @description('App Service plan SKU name (e.g. B1, P0v3).')
 param appServicePlanSku string = 'B1'
@@ -26,8 +29,6 @@ param aadClientId string
 @description('Tags applied to all resources in this module.')
 param tags object = {}
 
-var planName = '${namePrefix}-web-plan'
-var webAppName = '${namePrefix}-web'
 var issuer = 'https://sts.windows.net/${aadTenantId}/'
 
 resource plan 'Microsoft.Web/serverfarms@2023-01-01' = {

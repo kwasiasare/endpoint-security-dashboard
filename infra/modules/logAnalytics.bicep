@@ -12,8 +12,14 @@
 @description('Location for all resources in this module.')
 param location string
 
-@description('Name prefix used to derive resource names (e.g. secdash-dev).')
-param namePrefix string
+@description('Log Analytics workspace resource name.')
+param workspaceName string
+
+@description('Data Collection Endpoint resource name.')
+param dceName string
+
+@description('Data Collection Rule resource name.')
+param dcrName string
 
 @description('Log Analytics retention in days.')
 @minValue(30)
@@ -22,10 +28,6 @@ param retentionInDays int = 90
 
 @description('Tags applied to all resources in this module.')
 param tags object = {}
-
-var workspaceName = '${namePrefix}-law'
-var dceName = '${namePrefix}-dce'
-var dcrName = '${namePrefix}-dcr'
 
 var complianceColumns = [
   { name: 'TimeGenerated', type: 'datetime' }

@@ -19,9 +19,12 @@ audit feed.
 """
 from __future__ import annotations
 
+import logging
 import re
 from datetime import UTC, datetime
 from typing import Any
+
+logger = logging.getLogger("collectors.defender_alerts")
 
 TABLE_NAME = "SecDefenderAlerts_CL"
 TABLE_STREAM = f"Custom-{TABLE_NAME}"
@@ -43,10 +46,19 @@ def build_request_params(watermark_iso: str | None) -> dict[str, str]:
 
 
 def _extract_asr_rule(item: dict[str, Any]) -> str | None:
-    if str(item.get("category", "")).lower() == "attacksurfacereductionrule":
-        title = item.get("title", "") or ""
-        match = _ASR_RULE_PATTERN.search(title)
-        return match.group(1).strip() if match else title.strip() or None
+    if str(item.get("category", "")).lower() != "attacksurfacereductionrule":
+        return None
+    title = item.get("title", "") or ""
+    match = _ASR_RULE_PATTERN.search(title)
+    if match:
+        return match.group(1).strip()
+    # Don't fall back to the raw title: an unrecognized title format means
+    # Microsoft changed the wording, and grouping by full free-text titles
+    # would silently pollute the "ASR hits by rule" view with one noisy
+    # bucket per distinct title instead of a real rule name. Surface it as
+    # a log line (an observable signal the extraction pattern needs
+    # updating) rather than as silent cardinality noise in the table.
+    logger.warning("ASR-tagged alert title didn't match the expected pattern: %r", title)
     return None
 
 

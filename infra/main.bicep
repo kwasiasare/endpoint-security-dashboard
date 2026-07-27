@@ -39,11 +39,31 @@ param tags object = {
 var monitoringMetricsPublisherRoleId = '3913510d-42f4-4e42-8a64-420c390055eb'
 var logAnalyticsReaderRoleId = '73c42c96-874c-492b-b04d-ab87d138a893'
 
+// ---- Single source of truth for every resource name --------------------
+// Every child module receives its resource name(s) as an explicit param
+// rather than re-deriving them from `namePrefix` internally. Two independent
+// copies of the same naming formula (one here, one per module) is exactly
+// the kind of thing that silently drifts — rename a suffix in one place and
+// the RBAC `existing` lookups below would target a resource that no longer
+// exists. Computing names once, here, and threading them down removes that
+// failure mode entirely.
+var workspaceName = '${namePrefix}-law'
+var dceName = '${namePrefix}-dce'
+var dcrName = '${namePrefix}-dcr'
+var appInsightsName = '${namePrefix}-appi'
+var functionAppName = '${namePrefix}-func'
+var functionAppPlanName = '${namePrefix}-func-plan'
+var functionStorageAccountName = take(toLower(replace('${namePrefix}fnsa', '-', '')), 24)
+var webAppName = '${namePrefix}-web'
+var webAppPlanName = '${namePrefix}-web-plan'
+
 module logAnalytics 'modules/logAnalytics.bicep' = {
   name: 'logAnalytics'
   params: {
     location: location
-    namePrefix: namePrefix
+    workspaceName: workspaceName
+    dceName: dceName
+    dcrName: dcrName
     retentionInDays: logRetentionInDays
     tags: tags
   }
@@ -53,7 +73,7 @@ module appInsights 'modules/appInsights.bicep' = {
   name: 'appInsights'
   params: {
     location: location
-    namePrefix: namePrefix
+    appInsightsName: appInsightsName
     logAnalyticsWorkspaceId: logAnalytics.outputs.workspaceId
     tags: tags
   }
@@ -63,7 +83,9 @@ module functionApp 'modules/functionApp.bicep' = {
   name: 'functionApp'
   params: {
     location: location
-    namePrefix: namePrefix
+    functionAppName: functionAppName
+    planName: functionAppPlanName
+    storageAccountName: functionStorageAccountName
     dceEndpoint: logAnalytics.outputs.dceEndpoint
     dcrImmutableId: logAnalytics.outputs.dcrImmutableId
     appInsightsConnectionString: appInsights.outputs.connectionString
@@ -77,7 +99,8 @@ module appService 'modules/appService.bicep' = {
   name: 'appService'
   params: {
     location: location
-    namePrefix: namePrefix
+    webAppName: webAppName
+    planName: webAppPlanName
     appServicePlanSku: appServicePlanSku
     logAnalyticsWorkspaceId: logAnalytics.outputs.workspaceId
     appInsightsConnectionString: appInsights.outputs.connectionString
@@ -90,41 +113,34 @@ module appService 'modules/appService.bicep' = {
 
 // ---- RBAC: least-privilege, scoped to the specific DCR / workspace -------
 //
-// The `existing` lookups below use names computed locally from `namePrefix`
-// (matching the internal naming in modules/logAnalytics.bicep) rather than
-// the module's outputs, because a role assignment's `name`/`scope` must be
-// resolvable at the start of deployment — referencing a module *output*
-// there trips Bicep's BCP120 check even when the underlying value is in
-// fact deterministic. `dependsOn: [logAnalytics]` restores the correct
-// deployment ordering that the output-based reference would otherwise have
-// given us implicitly.
-var dcrNameComputed = '${namePrefix}-dcr'
-var workspaceNameComputed = '${namePrefix}-law'
+// The `existing` lookups below use the `workspaceName`/`dcrName` vars
+// defined above (not the modules' outputs), because a role assignment's
+// `name`/`scope` must be resolvable at the start of deployment —
+// referencing a module *output* there trips Bicep's BCP120 check even when
+// the underlying value is in fact deterministic. `dependsOn: [logAnalytics]`
+// restores the correct deployment ordering that the output-based reference
+// would otherwise have given us implicitly.
 
 resource dcrExisting 'Microsoft.Insights/dataCollectionRules@2023-03-11' existing = {
-  name: dcrNameComputed
+  name: dcrName
   dependsOn: [
     logAnalytics
   ]
 }
 
 resource workspaceExisting 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
-  name: workspaceNameComputed
+  name: workspaceName
   dependsOn: [
     logAnalytics
   ]
 }
 
-// The GUID seed for each role assignment `name` must be resolvable at the
-// start of deployment, so it's built from the (deterministic, param-derived)
-// resource names rather than the modules' principalId outputs — only the
-// `properties.principalId` value itself needs the real runtime output.
-var functionAppNameComputed = '${namePrefix}-func'
-var webAppNameComputed = '${namePrefix}-web'
-
 // Collector Function App -> write access to its DCR only (Logs Ingestion API).
+// The GUID seed uses `functionAppName` (deterministic) rather than the
+// module's principalId output — only `properties.principalId` needs the
+// real runtime value.
 resource functionDcrRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(dcrExisting.id, functionAppNameComputed, monitoringMetricsPublisherRoleId)
+  name: guid(dcrExisting.id, functionAppName, monitoringMetricsPublisherRoleId)
   scope: dcrExisting
   properties: {
     principalId: functionApp.outputs.functionAppPrincipalId
@@ -135,7 +151,7 @@ resource functionDcrRoleAssignment 'Microsoft.Authorization/roleAssignments@2022
 
 // Dashboard web app -> read access to the workspace only (KQL queries).
 resource webAppWorkspaceRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(workspaceExisting.id, webAppNameComputed, logAnalyticsReaderRoleId)
+  name: guid(workspaceExisting.id, webAppName, logAnalyticsReaderRoleId)
   scope: workspaceExisting
   properties: {
     principalId: appService.outputs.webAppPrincipalId

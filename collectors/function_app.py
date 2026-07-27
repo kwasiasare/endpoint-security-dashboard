@@ -8,10 +8,15 @@ Each function follows the same shape:
 2. Pull data with retry + pagination via ``shared.graph_client.GraphClient``.
 3. Run the pure ``transform`` for that collector (``collectors_impl/*``).
 4. Dedup against the watermark store where applicable (event-style feeds).
-5. Write rows via ``shared.logs_ingestion.LogsIngestionWriter``.
-6. Persist the new watermark.
+5. Write rows via ``shared.logs_ingestion.LogsIngestionWriter`` and persist
+   the new watermark — the shared tail of every run, factored into
+   ``_write_and_mark`` below. The fetch/dedup step deliberately stays inline
+   per function rather than behind a generic dispatcher: that's exactly the
+   part that differs collector-to-collector (some are full snapshots, some
+   are incremental+deduped, one writes two tables from a single Graph pull),
+   so generalizing it would just relocate the special-casing.
 
-All five run hourly (``0 0 * * * *``), staggered by a few minutes each to
+All four run hourly (``0 0 * * * *``), staggered by a few minutes each to
 avoid a thundering herd against Graph and the Logs Ingestion endpoint.
 Consumption-plan cold start plus Graph pagination easily fits inside a
 10-minute function timeout for a dev-tenant-sized directory; see
@@ -28,7 +33,14 @@ from collectors_impl import compliance, defender_alerts, secure_score, signin_fa
 from shared.config import CollectorSettings, GraphSettings, LogsIngestionSettings, WatermarkSettings
 from shared.graph_client import ClientCredentialTokenProvider, GraphClient
 from shared.logs_ingestion import AzureMonitorLogsUploader, LogsIngestionWriter
-from shared.watermark import BlobWatermarkStore, InMemoryWatermarkStore, Watermark, dedupe_by_id, utcnow_iso
+from shared.watermark import (
+    BlobWatermarkStore,
+    InMemoryWatermarkStore,
+    Watermark,
+    WatermarkStore,
+    dedupe_by_id,
+    utcnow_iso,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("collectors")
@@ -84,7 +96,7 @@ def _logs_writer() -> LogsIngestionWriter:
     )
 
 
-def _watermark_store():
+def _watermark_store() -> WatermarkStore:
     settings = WatermarkSettings.from_env()
     if not settings.storage_connection_string:
         logger.warning("No AzureWebJobsStorage connection string; using in-memory watermark store (dev only).")
@@ -92,31 +104,50 @@ def _watermark_store():
     return BlobWatermarkStore(settings.storage_connection_string, settings.container_name)
 
 
+def _write_and_mark(
+    writer: LogsIngestionWriter,
+    store: WatermarkStore,
+    collector_name: str,
+    table_stream: str,
+    rows: list[dict],
+    watermark: Watermark,
+) -> int:
+    """Shared tail of every collector run: write rows, persist the new
+    watermark, log the outcome. Takes an already-built ``watermark`` rather
+    than constructing one itself, since incremental collectors need to carry
+    forward a deduped ``recent_ids`` list and snapshot collectors don't."""
+    written = writer.write(table_stream, rows)
+    store.save(collector_name, watermark)
+    logger.info("%s: wrote %s rows", collector_name, written)
+    return written
+
+
 @app.function_name(name="CollectDeviceCompliance")
 @app.timer_trigger(schedule="0 0 * * * *", arg_name="timer", run_on_startup=False)
 def collect_device_compliance(timer: func.TimerRequest) -> None:
-    """Hourly: full snapshot of device compliance state."""
+    """Hourly: full snapshot of device compliance state, plus the derived
+    stale-device view from the same Graph pull (saves a second API call)."""
     graph = _graph_client()
     settings = GraphSettings.from_env()
+    writer = _logs_writer()
+    store = _watermark_store()
     now = datetime.now(UTC)
 
     raw_items = graph.get_all(
         f"{settings.graph_base_url}{compliance.GRAPH_URL}",
         params=compliance.build_request_params(),
     )
-    rows = compliance.transform(raw_items, now=now)
-    written = _logs_writer().write(compliance.TABLE_STREAM, rows)
 
-    store = _watermark_store()
-    store.save("compliance", Watermark(last_run_utc=utcnow_iso()))
-    logger.info("CollectDeviceCompliance: wrote %s rows", written)
+    compliance_rows = compliance.transform(raw_items, now=now)
+    _write_and_mark(
+        writer, store, "compliance", compliance.TABLE_STREAM, compliance_rows, Watermark(last_run_utc=utcnow_iso())
+    )
 
-    # Stale devices are derived from the same pull to save a Graph call.
     stale_settings = CollectorSettings.from_env()
     stale_rows = stale_devices.transform(raw_items, now=now, threshold_days=stale_settings.stale_device_threshold_days)
-    stale_written = _logs_writer().write(stale_devices.TABLE_STREAM, stale_rows)
-    store.save("stale_devices", Watermark(last_run_utc=utcnow_iso()))
-    logger.info("CollectDeviceCompliance (derived stale devices): wrote %s rows", stale_written)
+    _write_and_mark(
+        writer, store, "stale_devices", stale_devices.TABLE_STREAM, stale_rows, Watermark(last_run_utc=utcnow_iso())
+    )
 
 
 @app.function_name(name="CollectDefenderAlerts")
@@ -126,11 +157,11 @@ def collect_defender_alerts(timer: func.TimerRequest) -> None:
     graph = _graph_client()
     settings = GraphSettings.from_env()
     collector_settings = CollectorSettings.from_env()
+    writer = _logs_writer()
+    store = _watermark_store()
     now = datetime.now(UTC)
 
-    store = _watermark_store()
     watermark = store.load("defender_alerts")
-
     raw_items = graph.get_all(
         f"{settings.graph_base_url}{defender_alerts.GRAPH_URL}",
         params=defender_alerts.build_request_params(watermark.last_run_utc),
@@ -140,9 +171,14 @@ def collect_defender_alerts(timer: func.TimerRequest) -> None:
         rows, defender_alerts.dedup_id_field(), watermark.recent_ids, collector_settings.dedup_id_cache_size
     )
 
-    written = _logs_writer().write(defender_alerts.TABLE_STREAM, new_rows)
-    store.save("defender_alerts", Watermark(last_run_utc=utcnow_iso(), recent_ids=updated_ids))
-    logger.info("CollectDefenderAlerts: wrote %s rows (of %s fetched)", written, len(rows))
+    _write_and_mark(
+        writer,
+        store,
+        "defender_alerts",
+        defender_alerts.TABLE_STREAM,
+        new_rows,
+        Watermark(last_run_utc=utcnow_iso(), recent_ids=updated_ids),
+    )
 
 
 @app.function_name(name="CollectSecureScore")
@@ -151,6 +187,8 @@ def collect_secure_score(timer: func.TimerRequest) -> None:
     """Hourly (offset +10m): latest Secure Score snapshot."""
     graph = _graph_client()
     settings = GraphSettings.from_env()
+    writer = _logs_writer()
+    store = _watermark_store()
     now = datetime.now(UTC)
 
     raw_items = graph.get_all(
@@ -158,10 +196,10 @@ def collect_secure_score(timer: func.TimerRequest) -> None:
         params=secure_score.build_request_params(),
     )
     rows = secure_score.transform(raw_items, now=now)
-    written = _logs_writer().write(secure_score.TABLE_STREAM, rows)
 
-    _watermark_store().save("secure_score", Watermark(last_run_utc=utcnow_iso()))
-    logger.info("CollectSecureScore: wrote %s rows", written)
+    _write_and_mark(
+        writer, store, "secure_score", secure_score.TABLE_STREAM, rows, Watermark(last_run_utc=utcnow_iso())
+    )
 
 
 @app.function_name(name="CollectSignInFailures")
@@ -170,12 +208,12 @@ def collect_signin_failures(timer: func.TimerRequest) -> None:
     """Hourly (offset +15m): incremental sign-in failure pull with dedup."""
     graph = _graph_client()
     settings = GraphSettings.from_env()
+    collector_settings = CollectorSettings.from_env()
+    writer = _logs_writer()
+    store = _watermark_store()
     now = datetime.now(UTC)
 
-    store = _watermark_store()
     watermark = store.load("signin_failures")
-    collector_settings = CollectorSettings.from_env()
-
     raw_items = graph.get_all(
         f"{settings.graph_base_url}{signin_failures.GRAPH_URL}",
         params=signin_failures.build_request_params(watermark.last_run_utc),
@@ -185,6 +223,11 @@ def collect_signin_failures(timer: func.TimerRequest) -> None:
         rows, signin_failures.dedup_id_field(), watermark.recent_ids, collector_settings.dedup_id_cache_size
     )
 
-    written = _logs_writer().write(signin_failures.TABLE_STREAM, new_rows)
-    store.save("signin_failures", Watermark(last_run_utc=utcnow_iso(), recent_ids=updated_ids))
-    logger.info("CollectSignInFailures: wrote %s rows (of %s fetched)", written, len(rows))
+    _write_and_mark(
+        writer,
+        store,
+        "signin_failures",
+        signin_failures.TABLE_STREAM,
+        new_rows,
+        Watermark(last_run_utc=utcnow_iso(), recent_ids=updated_ids),
+    )

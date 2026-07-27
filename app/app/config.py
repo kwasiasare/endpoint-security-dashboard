@@ -2,6 +2,13 @@
 
 No I/O at import time — safe to import in tests before env vars are set by a
 fixture.
+
+This module intentionally duplicates the small ``_env``/``_env_int`` helper
+shape in ``collectors/shared/config.py`` rather than sharing a package: the
+two apps are separately deployed (App Service vs. Function App), have mostly
+non-overlapping settings (workspace/demo-mode here vs. Graph/DCE/DCR/
+watermark there), and the duplication is ~10 lines — not worth a shared
+package dependency between two independently-deployable services.
 """
 from __future__ import annotations
 

@@ -55,6 +55,19 @@ def test_transform_extracts_asr_rule_name():
     assert row["AsrRuleName"] == "Block executable content from email client and webmail"
 
 
+def test_transform_asr_alert_with_unrecognized_title_falls_back_to_none():
+    # An ASR-categorized alert whose title doesn't match the expected
+    # "ASR rule: <name>" wording (e.g. Microsoft changes it) must not
+    # pollute the by-rule grouping with the raw title — it should come
+    # back as None rather than a noisy one-off "rule name".
+    item = dict(RAW_ASR_ALERT)
+    item["title"] = "Suspicious activity blocked by attack surface reduction"
+
+    rows = defender_alerts.transform([item], now=FIXED_NOW)
+
+    assert rows[0]["AsrRuleName"] is None
+
+
 def test_transform_falls_back_to_ingest_time_when_no_created_date():
     item = dict(RAW_ALERT)
     item["createdDateTime"] = None

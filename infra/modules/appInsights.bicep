@@ -3,8 +3,8 @@
 @description('Location for the Application Insights resource.')
 param location string
 
-@description('Name prefix used to derive the resource name.')
-param namePrefix string
+@description('Application Insights resource name.')
+param appInsightsName string
 
 @description('Resource ID of the Log Analytics workspace to back this Application Insights instance.')
 param logAnalyticsWorkspaceId string
@@ -13,7 +13,7 @@ param logAnalyticsWorkspaceId string
 param tags object = {}
 
 resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
-  name: '${namePrefix}-appi'
+  name: appInsightsName
   location: location
   tags: tags
   kind: 'web'

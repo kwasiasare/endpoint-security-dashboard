@@ -79,6 +79,8 @@ SecDefenderAlerts_CL
     OpenAlerts = countif(Status in ("new", "inProgress"))
     by Severity
 | extend OpenPercentage = round(100.0 * OpenAlerts / TotalAlerts, 1)
+| order by
+    case(Severity == "high", 0, Severity == "medium", 1, Severity == "low", 2, Severity == "informational", 3, 4) asc
 """
 
 _STALE_DEVICES_QUERY = """

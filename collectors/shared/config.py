@@ -3,6 +3,10 @@
 All settings are read from environment variables (Function App settings in
 Azure, ``local.settings.json`` locally). Nothing here performs I/O at import
 time, so the module is safe to import in unit tests.
+
+This module intentionally duplicates the small ``_env``/``_env_int`` helper
+shape in ``app/app/config.py`` rather than sharing a package — see that
+module's docstring for why (two separately-deployed apps, small overlap).
 """
 from __future__ import annotations
 

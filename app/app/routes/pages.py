@@ -1,6 +1,7 @@
 """Server-rendered dashboard pages (Jinja2 + vendored Chart.js)."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Annotated
 
@@ -44,10 +45,20 @@ def _base_context(request: Request, user: CurrentUser, settings: AppSettings, ac
 
 @router.get("/", response_class=HTMLResponse)
 def index(request: Request, data: DataSourceDep, user: CurrentUserDep, settings: SettingsDep):
-    compliance = data.compliance_trend(days=14)
-    severity_mix = data.alert_severity_mix()
-    stale = data.stale_devices()
-    score_trend = data.secure_score_trend(days=30)
+    # Four independent reads. In live mode each is its own Log Analytics
+    # query (a network round trip); running them concurrently instead of
+    # sequentially keeps this page's latency to ~1 round trip instead of 4.
+    # Cheap and safe in demo mode too (in-process fixture reads).
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        compliance_future = executor.submit(data.compliance_trend, days=14)
+        severity_mix_future = executor.submit(data.alert_severity_mix)
+        stale_future = executor.submit(data.stale_devices)
+        score_trend_future = executor.submit(data.secure_score_trend, days=30)
+
+        compliance = compliance_future.result()
+        severity_mix = severity_mix_future.result()
+        stale = stale_future.result()
+        score_trend = score_trend_future.result()
 
     latest_compliance_pct = compliance[-1]["compliance_percentage"] if compliance else None
     latest_score_pct = score_trend[-1]["percentage_score"] if score_trend else None

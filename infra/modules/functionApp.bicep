@@ -6,9 +6,16 @@
 @description('Location for all resources in this module.')
 param location string
 
-@description('Name prefix used to derive resource names.')
+@description('Function App resource name.')
+param functionAppName string
+
+@description('App Service plan resource name for the Function App.')
+param planName string
+
+@description('Storage account resource name (must already satisfy Azure storage naming rules: lowercase alphanumeric, 3-24 chars).')
 @minLength(3)
-param namePrefix string
+@maxLength(24)
+param storageAccountName string
 
 @description('Data Collection Endpoint (logs ingestion) URL.')
 param dceEndpoint string
@@ -29,12 +36,8 @@ param graphClientId string
 @description('Tags applied to all resources in this module.')
 param tags object = {}
 
-var storageAccountName = toLower(replace('${namePrefix}fnsa', '-', ''))
-var functionAppName = '${namePrefix}-func'
-var planName = '${namePrefix}-func-plan'
-
 resource storage 'Microsoft.Storage/storageAccounts@2023-01-01' = {
-  name: take(storageAccountName, 24)
+  name: storageAccountName
   location: location
   tags: tags
   sku: { name: 'Standard_LRS' }

@@ -41,6 +41,8 @@
 <script>
 if (rows.length) {
   const opts = dashboardCharts.baseOptions();
+  opts.scales.x.stacked = true;
+  opts.scales.y.stacked = true;
 
   new Chart(document.getElementById("severityChart"), {
     type: "bar",
@@ -63,7 +65,7 @@ if (rows.length) {
         },
       ],
     },
-    options: (() => { opts.scales.x.stacked = true; opts.scales.y.stacked = true; return opts; })(),
+    options: opts,
   });
 }
 </script>
