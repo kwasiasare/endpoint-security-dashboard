@@ -17,6 +17,16 @@ def create_app() -> FastAPI:
     app = FastAPI(title=settings.app_title)
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
     app.include_router(pages_router)
+
+    # Liveness/readiness probe for the container HEALTHCHECK, ACA/AKS probes,
+    # and any future load balancer. Deliberately outside pages_router: no
+    # auth dependency and no data-source dependency, so it stays "up" even if
+    # the Log Analytics workspace is unreachable in live mode — it answers
+    # "is the process serving requests", not "is the data pipeline healthy".
+    @app.get("/healthz")
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
     return app
 
 

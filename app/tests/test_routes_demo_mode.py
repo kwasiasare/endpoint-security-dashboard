@@ -69,3 +69,10 @@ def test_nav_present_on_every_page(client):
         response = client.get(path)
         assert "Overview" in response.text
         assert "Compliance Trend" in response.text
+
+
+def test_healthz_returns_ok(client):
+    response = client.get("/healthz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
