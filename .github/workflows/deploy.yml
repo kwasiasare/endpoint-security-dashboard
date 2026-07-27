@@ -1,0 +1,129 @@
+name: Deploy
+
+# Gated, manual-only deployment: no push trigger. Requires the `production`
+# GitHub Environment to exist with required reviewers configured in repo
+# Settings -> Environments (not expressible in YAML) — that's the approval
+# gate. Also requires OIDC federated credentials for a deployment service
+# principal (AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID
+# repo/environment variables — no client secret is stored anywhere).
+#
+# NOT wired up or exercised as part of the initial build (see README "TODOs
+# for the user"): this workflow requires real Azure credentials and a real
+# resource group, both out of scope until the user provisions them.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment (dev = preview slot, production = swap live)"
+        required: true
+        default: dev
+        type: choice
+        options: [dev, production]
+
+permissions:
+  id-token: write # required for OIDC federated login
+  contents: read
+
+env:
+  AZURE_RESOURCE_GROUP: rg-secdash-${{ inputs.environment }}
+  AZURE_LOCATION: uksouth
+
+jobs:
+  deploy-infra:
+    name: Deploy infra (what-if then apply)
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: What-if (dry run, always shown)
+        run: |
+          az deployment group what-if \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.parameters.${{ inputs.environment }}.json
+
+      - name: Deploy
+        run: |
+          az deployment group create \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.parameters.${{ inputs.environment }}.json
+
+  deploy-collectors:
+    name: Deploy collectors Function App
+    runs-on: ubuntu-latest
+    needs: deploy-infra
+    environment: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: collectors
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies into a deploy-ready package
+        run: pip install -r requirements.txt --target .python_packages/lib/site-packages
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy to Function App
+        uses: Azure/functions-action@v1
+        with:
+          app-name: secdash-${{ inputs.environment }}-func
+          package: collectors
+
+  deploy-app:
+    name: Deploy dashboard web app (preview slot on dev, swap on production)
+    runs-on: ubuntu-latest
+    needs: deploy-infra
+    environment: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Dev deploys land on the App Service "preview" slot (Azure's
+      # built-in preview-environment feature) — never a separate resource
+      # group — per the program's standing infra rule.
+      - name: Deploy to web app (preview slot)
+        if: inputs.environment == 'dev'
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: secdash-dev-web
+          slot-name: preview
+          package: app
+
+      - name: Deploy to web app (production)
+        if: inputs.environment == 'production'
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: secdash-prod-web
+          package: app
