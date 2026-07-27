@@ -40,7 +40,10 @@ def test_transform_maps_core_fields():
 
     row = rows[0]
     assert row["AlertId"] == "alert-1"
-    assert row["TimeGenerated"] == "2026-07-27T08:00:00Z"
+    # TimeGenerated is ingestion time, not event time — CreatedDateTime
+    # (below) carries the actual alert creation timestamp.
+    assert row["TimeGenerated"] == FIXED_NOW.isoformat()
+    assert row["CreatedDateTime"] == "2026-07-27T08:00:00Z"
     assert row["Severity"] == "high"
     assert row["MitreTechniques"] == "T1059,T1105"
     assert row["DeviceName"] == "laptop-02.contoso.com"
@@ -68,13 +71,14 @@ def test_transform_asr_alert_with_unrecognized_title_falls_back_to_none():
     assert rows[0]["AsrRuleName"] is None
 
 
-def test_transform_falls_back_to_ingest_time_when_no_created_date():
+def test_transform_time_generated_is_ingest_time_even_without_created_date():
     item = dict(RAW_ALERT)
     item["createdDateTime"] = None
 
     rows = defender_alerts.transform([item], now=FIXED_NOW)
 
     assert rows[0]["TimeGenerated"] == FIXED_NOW.isoformat()
+    assert rows[0]["CreatedDateTime"] is None
 
 
 def test_transform_handles_missing_evidence():
@@ -85,6 +89,33 @@ def test_transform_handles_missing_evidence():
 
     assert rows[0]["DeviceName"] is None
     assert rows[0]["UserPrincipalName"] is None
+
+
+def test_first_device_and_user_accumulates_across_separate_evidence_items():
+    # Device evidence on one item, user evidence on a different item — both
+    # should be picked up, not just whichever the loop reaches first.
+    item = dict(RAW_ALERT)
+    item["evidence"] = [
+        {"deviceDnsName": "laptop-09.contoso.com"},
+        {"userPrincipalName": "dana@contoso.com"},
+    ]
+
+    rows = defender_alerts.transform([item], now=FIXED_NOW)
+
+    assert rows[0]["DeviceName"] == "laptop-09.contoso.com"
+    assert rows[0]["UserPrincipalName"] == "dana@contoso.com"
+
+
+def test_first_device_and_user_reads_nested_user_account():
+    item = dict(RAW_ALERT)
+    item["evidence"] = [
+        {"deviceDnsName": "laptop-11.contoso.com", "userAccount": {"userPrincipalName": "erin@contoso.com"}},
+    ]
+
+    rows = defender_alerts.transform([item], now=FIXED_NOW)
+
+    assert rows[0]["DeviceName"] == "laptop-11.contoso.com"
+    assert rows[0]["UserPrincipalName"] == "erin@contoso.com"
 
 
 def test_dedup_id_field_is_alert_id():

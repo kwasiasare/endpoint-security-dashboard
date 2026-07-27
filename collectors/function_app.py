@@ -39,6 +39,7 @@ from shared.watermark import (
     Watermark,
     WatermarkStore,
     dedupe_by_id,
+    effective_filter_watermark,
     utcnow_iso,
 )
 
@@ -122,6 +123,44 @@ def _write_and_mark(
     return written
 
 
+def _write_incremental_and_mark(
+    writer: LogsIngestionWriter,
+    store: WatermarkStore,
+    collector_name: str,
+    table_stream: str,
+    rows: list[dict],
+    id_field: str,
+    prior_watermark: Watermark,
+    dedup_cache_size: int,
+    completed_last_run_utc: str,
+) -> int:
+    """Tail for incremental (dedup + watermark) collector runs.
+
+    Persists ``recent_ids`` after each successfully-written batch — rather
+    than only once at the very end — so a failure partway through a large
+    write still leaves the already-ingested batches marked as seen and
+    excluded from the next run's dedup pass (no duplicate re-ingestion on
+    retry). ``last_run_utc`` is deliberately held at its *prior* value until
+    every batch has written successfully: a filter built from a
+    prematurely-advanced watermark would permanently skip a batch that
+    failed to write and never gets picked up again.
+    """
+    seen_ids = list(prior_watermark.recent_ids)
+
+    def _on_batch_written(batch: list[dict]) -> None:
+        nonlocal seen_ids
+        batch_ids = [str(r.get(id_field)) for r in batch]
+        seen_ids = seen_ids + batch_ids
+        if len(seen_ids) > dedup_cache_size:
+            seen_ids = seen_ids[-dedup_cache_size:]
+        store.save(collector_name, Watermark(last_run_utc=prior_watermark.last_run_utc, recent_ids=seen_ids))
+
+    written = writer.write(table_stream, rows, on_batch_written=_on_batch_written)
+    store.save(collector_name, Watermark(last_run_utc=completed_last_run_utc, recent_ids=seen_ids))
+    logger.info("%s: wrote %s rows", collector_name, written)
+    return written
+
+
 @app.function_name(name="CollectDeviceCompliance")
 @app.timer_trigger(schedule="0 0 * * * *", arg_name="timer", run_on_startup=False)
 def collect_device_compliance(timer: func.TimerRequest) -> None:
@@ -162,22 +201,28 @@ def collect_defender_alerts(timer: func.TimerRequest) -> None:
     now = datetime.now(UTC)
 
     watermark = store.load("defender_alerts")
+    effective_watermark = effective_filter_watermark(
+        watermark.last_run_utc, collector_settings.signin_lookback_hours
+    )
     raw_items = graph.get_all(
         f"{settings.graph_base_url}{defender_alerts.GRAPH_URL}",
-        params=defender_alerts.build_request_params(watermark.last_run_utc),
+        params=defender_alerts.build_request_params(effective_watermark),
     )
     rows = defender_alerts.transform(raw_items, now=now)
-    new_rows, updated_ids = dedupe_by_id(
+    new_rows, _ = dedupe_by_id(
         rows, defender_alerts.dedup_id_field(), watermark.recent_ids, collector_settings.dedup_id_cache_size
     )
 
-    _write_and_mark(
+    _write_incremental_and_mark(
         writer,
         store,
         "defender_alerts",
         defender_alerts.TABLE_STREAM,
         new_rows,
-        Watermark(last_run_utc=utcnow_iso(), recent_ids=updated_ids),
+        defender_alerts.dedup_id_field(),
+        watermark,
+        collector_settings.dedup_id_cache_size,
+        utcnow_iso(),
     )
 
 
@@ -214,20 +259,26 @@ def collect_signin_failures(timer: func.TimerRequest) -> None:
     now = datetime.now(UTC)
 
     watermark = store.load("signin_failures")
+    effective_watermark = effective_filter_watermark(
+        watermark.last_run_utc, collector_settings.signin_lookback_hours
+    )
     raw_items = graph.get_all(
         f"{settings.graph_base_url}{signin_failures.GRAPH_URL}",
-        params=signin_failures.build_request_params(watermark.last_run_utc),
+        params=signin_failures.build_request_params(effective_watermark),
     )
     rows = signin_failures.transform(raw_items, now=now)
-    new_rows, updated_ids = dedupe_by_id(
+    new_rows, _ = dedupe_by_id(
         rows, signin_failures.dedup_id_field(), watermark.recent_ids, collector_settings.dedup_id_cache_size
     )
 
-    _write_and_mark(
+    _write_incremental_and_mark(
         writer,
         store,
         "signin_failures",
         signin_failures.TABLE_STREAM,
         new_rows,
-        Watermark(last_run_utc=utcnow_iso(), recent_ids=updated_ids),
+        signin_failures.dedup_id_field(),
+        watermark,
+        collector_settings.dedup_id_cache_size,
+        utcnow_iso(),
     )

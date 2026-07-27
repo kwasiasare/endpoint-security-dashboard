@@ -56,7 +56,11 @@ def transform(raw_items: list[dict[str, Any]], now: datetime | None = None) -> l
         device = item.get("deviceDetail") or {}
         rows.append(
             {
-                "TimeGenerated": item.get("createdDateTime") or ingested_at,
+                # TimeGenerated is ingestion time, not event time — see
+                # defender_alerts.transform for why (same 2-day ingestion
+                # horizon backfill problem). CreatedDateTime carries the
+                # real sign-in event time queries should filter/window on.
+                "TimeGenerated": ingested_at,
                 "SignInId": item.get("id"),
                 "UserPrincipalName": item.get("userPrincipalName"),
                 "AppDisplayName": item.get("appDisplayName"),
@@ -68,6 +72,7 @@ def transform(raw_items: list[dict[str, Any]], now: datetime | None = None) -> l
                 "Location": _location_string(item),
                 "DeviceOS": device.get("operatingSystem"),
                 "ClientAppUsed": item.get("clientAppUsed"),
+                "CreatedDateTime": item.get("createdDateTime"),
             }
         )
     return rows

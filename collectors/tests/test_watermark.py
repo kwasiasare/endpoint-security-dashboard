@@ -2,7 +2,15 @@
 and InMemoryWatermarkStore."""
 from __future__ import annotations
 
-from shared.watermark import InMemoryWatermarkStore, Watermark, dedupe_by_id
+from datetime import UTC, datetime
+
+from shared.watermark import (
+    InMemoryWatermarkStore,
+    Watermark,
+    dedupe_by_id,
+    effective_filter_watermark,
+    odata_datetime,
+)
 
 
 def test_watermark_json_round_trip():
@@ -69,3 +77,28 @@ def test_dedupe_by_id_handles_empty_records():
 
     assert new_records == []
     assert updated_ids == ["1", "2"]
+
+
+def test_dedupe_by_id_skips_records_with_missing_id():
+    records = [{"id": "1"}, {"other_field": "no id here"}, {"id": None}, {"id": "2"}]
+
+    new_records, updated_ids = dedupe_by_id(records, "id", already_seen=[])
+
+    assert [r.get("id") for r in new_records] == ["1", "2"]
+    assert updated_ids == ["1", "2"]
+
+
+def test_odata_datetime_formats_second_precision_z_suffix():
+    dt = datetime(2026, 7, 27, 8, 30, 15, 123456, tzinfo=UTC)
+
+    assert odata_datetime(dt) == "2026-07-27T08:30:15Z"
+
+
+def test_effective_filter_watermark_subtracts_lookback():
+    result = effective_filter_watermark("2026-07-27T10:00:00+00:00", lookback_hours=26)
+
+    assert result == "2026-07-26T08:00:00Z"
+
+
+def test_effective_filter_watermark_returns_none_when_no_watermark():
+    assert effective_filter_watermark(None, lookback_hours=26) is None

@@ -35,6 +35,10 @@ def test_transform_maps_core_fields():
     assert row["CAPolicyNames"] == "Require MFA for all users,Block legacy auth"
     assert row["Location"] == "Accra, Greater Accra, GH"
     assert row["DeviceOS"] == "Windows 11"
+    # TimeGenerated is ingestion time, not event time — CreatedDateTime
+    # carries the actual sign-in timestamp.
+    assert row["TimeGenerated"] == FIXED_NOW.isoformat()
+    assert row["CreatedDateTime"] == "2026-07-27T08:00:00Z"
 
 
 def test_transform_handles_missing_location():

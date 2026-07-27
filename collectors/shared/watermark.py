@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 logger = logging.getLogger("collectors.watermark")
@@ -106,6 +106,27 @@ def utcnow_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def odata_datetime(dt: datetime) -> str:
+    """Format ``dt`` as an OData filter value: UTC, second precision, 'Z'
+    suffix — the form Graph's ``$filter`` documentation uses, rather than
+    Python's default microsecond + ``+00:00`` ISO rendering."""
+    return dt.astimezone(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def effective_filter_watermark(watermark_iso: str | None, lookback_hours: int) -> str | None:
+    """Subtract ``lookback_hours`` from a persisted watermark to build an
+    OData filter lower bound with deliberate overlap into the previous run's
+    window (tolerates tenant replication / read-after-write lag on event
+    feeds like alerts and sign-ins). Returns ``None`` unchanged when there's
+    no watermark yet (first run pulls everything available)."""
+    if not watermark_iso:
+        return None
+    dt = datetime.fromisoformat(watermark_iso)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return odata_datetime(dt - timedelta(hours=lookback_hours))
+
+
 def dedupe_by_id(
     records: list[dict],
     id_field: str,
@@ -116,13 +137,20 @@ def dedupe_by_id(
 
     Returns ``(new_records, updated_seen_ids)``. The returned seen-id list is
     capped to ``max_cache_size`` most-recent entries (FIFO) to keep the
-    watermark blob small.
+    watermark blob small. Records with a missing/``None`` id can't be
+    deduped or safely tracked in ``recent_ids`` (they'd all collapse to the
+    literal string ``"None"`` and falsely dedupe against each other) — they
+    are dropped with a warning rather than silently merged.
     """
     seen_set = set(already_seen)
     new_records = []
     fresh_ids: list[str] = []
     for record in records:
-        record_id = str(record.get(id_field))
+        raw_id = record.get(id_field)
+        if raw_id is None:
+            logger.warning("Skipping record with missing %r id field: %r", id_field, record)
+            continue
+        record_id = str(raw_id)
         if record_id in seen_set:
             continue
         new_records.append(record)

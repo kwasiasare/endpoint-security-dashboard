@@ -70,13 +70,27 @@ class LogsIngestionWriter:
         for i in range(0, len(records), size):
             yield records[i : i + size]
 
-    def write(self, stream_name: str, records: list[dict[str, Any]]) -> int:
+    def write(
+        self,
+        stream_name: str,
+        records: list[dict[str, Any]],
+        on_batch_written: Callable[[list[dict[str, Any]]], None] | None = None,
+    ) -> int:
         """Upload ``records`` to the given DCR stream (e.g.
         ``Custom-SecDeviceCompliance_CL``). Returns the count written.
 
         Empty input is a no-op (no upload calls, no retries) — collectors
         should always be safe to run even when a Graph pull returns nothing
         new.
+
+        ``on_batch_written``, if given, is invoked with each batch
+        immediately after it uploads successfully — before the next batch is
+        attempted. This lets a caller persist incremental progress (e.g. a
+        watermark's deduped id cache) per batch, so a failure partway through
+        a large write doesn't lose track of what was already durably
+        ingested. If a later batch's upload ultimately fails, the exception
+        still propagates (re-raised) after any batches that already
+        succeeded have been reported via the callback.
         """
         if not records:
             logger.info("No records to write for stream %s; skipping upload", stream_name)
@@ -86,6 +100,8 @@ class LogsIngestionWriter:
         for batch in self._batches(records, self._batch_size):
             self._upload_with_retry(stream_name, batch)
             written += len(batch)
+            if on_batch_written is not None:
+                on_batch_written(batch)
         logger.info("Wrote %s records to %s", written, stream_name)
         return written
 

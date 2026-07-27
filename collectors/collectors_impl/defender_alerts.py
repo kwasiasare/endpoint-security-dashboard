@@ -63,13 +63,26 @@ def _extract_asr_rule(item: dict[str, Any]) -> str | None:
 
 
 def _first_device_and_user(item: dict[str, Any]) -> tuple[str | None, str | None]:
+    """Return the first device and first user found across *all* evidence
+    items — independently, not from the same item. Device and user evidence
+    frequently show up on different evidence entries (e.g. a device entry
+    followed by a mailbox/user entry), so stopping at the first item with
+    *either* value (the previous behaviour) silently dropped whichever field
+    wasn't present on that particular item."""
+    device_name: str | None = None
+    user_upn: str | None = None
     for e in item.get("evidence", []) or []:
-        device = e.get("deviceDnsName")
-        user = e.get("userPrincipalName") or e.get("userAccount", {}).get("userPrincipalName") \
-            if isinstance(e.get("userAccount"), dict) else e.get("userPrincipalName")
-        if device or user:
-            return device, user
-    return None, None
+        if device_name is None:
+            device_name = e.get("deviceDnsName")
+        if user_upn is None:
+            user_account = e.get("userAccount")
+            if e.get("userPrincipalName"):
+                user_upn = e.get("userPrincipalName")
+            elif isinstance(user_account, dict):
+                user_upn = user_account.get("userPrincipalName")
+        if device_name is not None and user_upn is not None:
+            break
+    return device_name, user_upn
 
 
 def transform(raw_items: list[dict[str, Any]], now: datetime | None = None) -> list[dict[str, Any]]:
@@ -83,7 +96,12 @@ def transform(raw_items: list[dict[str, Any]], now: datetime | None = None) -> l
         mitre = item.get("mitreTechniques") or []
         rows.append(
             {
-                "TimeGenerated": item.get("createdDateTime") or ingested_at,
+                # TimeGenerated is ingestion time, not event time — the table's
+                # ingestion horizon (see kql/README) drops rows older than a
+                # couple of days, and backfilled/late-arriving alerts must
+                # still land. CreatedDateTime below carries the real event
+                # time queries should filter/window on.
+                "TimeGenerated": ingested_at,
                 "AlertId": item.get("id"),
                 "Title": item.get("title"),
                 "Severity": item.get("severity"),
