@@ -29,6 +29,9 @@ param appServicePlanSku string = 'B1'
 @description('Provision the web app "preview" deployment slot for dev-branch validation.')
 param deployPreviewSlot bool = false
 
+@description('EP-5: full container image reference for the Container Apps deployment, e.g. <acrName>.azurecr.io/secdash-web:<tag>. Left at its default (Microsoft\'s public ACA quickstart image) until .github/workflows/image.yml has pushed a real tag.')
+param containerImage string = 'mcr.microsoft.com/k8se/quickstart:latest'
+
 @description('Tags applied to every resource in this deployment.')
 param tags object = {
   project: 'EP-4-security-dashboard'
@@ -38,6 +41,7 @@ param tags object = {
 // Built-in role definition IDs (immutable across tenants).
 var monitoringMetricsPublisherRoleId = '3913510d-42f4-4e42-8a64-420c390055eb'
 var logAnalyticsReaderRoleId = '73c42c96-874c-492b-b04d-ab87d138a893'
+var acrPullRoleId = '7f951dda-4ed3-4680-a904-e5885646b28d'
 
 // ---- Single source of truth for every resource name --------------------
 // Every child module receives its resource name(s) as an explicit param
@@ -56,6 +60,12 @@ var functionAppPlanName = '${namePrefix}-func-plan'
 var functionStorageAccountName = take(toLower(replace('${namePrefix}fnsa', '-', '')), 24)
 var webAppName = '${namePrefix}-web'
 var webAppPlanName = '${namePrefix}-web-plan'
+// ACR names must be alphanumeric only (no hyphens) — mirrored exactly by
+// the "secdash${environment}acr" name .github/workflows/image.yml computes
+// for its `az acr login`/push steps. Keep the two in sync.
+var acrName = take(toLower(replace('${namePrefix}acr', '-', '')), 50)
+var containerAppEnvName = '${namePrefix}-cae'
+var containerAppName = '${namePrefix}-aca'
 
 module logAnalytics 'modules/logAnalytics.bicep' = {
   name: 'logAnalytics'
@@ -111,6 +121,24 @@ module appService 'modules/appService.bicep' = {
   }
 }
 
+// EP-5: ACR + Container Apps environment/app — becomes the canonical home
+// of the dashboard once validated (see README "Containers" section).
+// modules/appService.bicep is left in place until then; see that module's
+// header comment.
+module containerApps 'modules/containerApps.bicep' = {
+  name: 'containerApps'
+  params: {
+    location: location
+    acrName: acrName
+    containerAppEnvName: containerAppEnvName
+    containerAppName: containerAppName
+    logAnalyticsWorkspaceName: workspaceName
+    logAnalyticsWorkspaceIdForQuery: logAnalytics.outputs.workspaceId
+    containerImage: containerImage
+    tags: tags
+  }
+}
+
 // ---- RBAC: least-privilege, scoped to the specific DCR / workspace -------
 //
 // The `existing` lookups below use the `workspaceName`/`dcrName` vars
@@ -132,6 +160,13 @@ resource workspaceExisting 'Microsoft.OperationalInsights/workspaces@2023-09-01'
   name: workspaceName
   dependsOn: [
     logAnalytics
+  ]
+}
+
+resource acrExisting 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
+  name: acrName
+  dependsOn: [
+    containerApps
   ]
 }
 
@@ -160,7 +195,34 @@ resource webAppWorkspaceRoleAssignment 'Microsoft.Authorization/roleAssignments@
   }
 }
 
+// Dashboard Container App -> pull access to the ACR only, and read access
+// to the workspace only (same least-privilege shape as the web app's role
+// assignment above — the container runs the identical FastAPI app).
+resource containerAppAcrRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(acrExisting.id, containerAppName, acrPullRoleId)
+  scope: acrExisting
+  properties: {
+    principalId: containerApps.outputs.containerAppPrincipalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleId)
+  }
+}
+
+resource containerAppWorkspaceRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(workspaceExisting.id, containerAppName, logAnalyticsReaderRoleId)
+  scope: workspaceExisting
+  properties: {
+    principalId: containerApps.outputs.containerAppPrincipalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', logAnalyticsReaderRoleId)
+  }
+}
+
 output workspaceName string = logAnalytics.outputs.workspaceName
 output functionAppName string = functionApp.outputs.functionAppName
 output webAppName string = appService.outputs.webAppName
 output webAppDefaultHostName string = appService.outputs.defaultHostName
+output acrName string = containerApps.outputs.acrName
+output acrLoginServer string = containerApps.outputs.acrLoginServer
+output containerAppName string = containerApps.outputs.containerAppName
+output containerAppFqdn string = containerApps.outputs.containerAppFqdn
