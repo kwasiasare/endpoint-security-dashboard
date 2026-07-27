@@ -1,0 +1,33 @@
+# Keep the build context (and therefore the image) to app code + requirements
+# only. Mirrors the repo .gitignore's exclusions plus dev-only directories
+# that add no runtime value.
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+tests/
+scripts/
+
+.env
+.env.*
+!.env.demo.example
+
+.git/
+.gitignore
+.dockerignore
+Dockerfile
+docker-compose.yml
+*.md
+
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,27 @@
+# Local demo-mode run of the containerized dashboard — no Azure credentials,
+# no network calls. Mirrors `app/Dockerfile`'s HEALTHCHECK.
+#
+#   docker compose up --build
+#   curl http://127.0.0.1:8000/healthz
+#   open http://127.0.0.1:8000/
+#
+# This is a local dev convenience only — it is not used by CI or by the
+# Container Apps / AKS deployments (image.yml / infra/ handle those).
+services:
+  dashboard:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    image: secdash-web:local
+    container_name: secdash-web-demo
+    environment:
+      DEMO_DATA: "1"
+      APP_TITLE: "Security Reporting Dashboard (Demo)"
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
