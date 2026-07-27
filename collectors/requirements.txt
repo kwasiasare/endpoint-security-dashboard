@@ -1,7 +1,12 @@
-azure-functions>=1.20.0
-azure-identity>=1.17.1
-azure-storage-blob>=12.20.0
-azure-monitor-ingestion>=1.0.4
-azure-core>=1.30.2
-msal>=1.29.0
-requests>=2.32.0
+# Pinned exact (not >=) so CI/deploy builds are reproducible and a
+# transitive/dependency update can't silently change behavior between a
+# local run and a deploy. Refresh deliberately: `pip install -U -r
+# requirements.txt`, run the test suite, then re-pin with `pip freeze`
+# (direct deps only — don't hand-copy the whole freeze output).
+azure-functions==1.24.0
+azure-identity==1.25.3
+azure-storage-blob==12.30.0
+azure-monitor-ingestion==1.1.0
+azure-core==1.41.0
+msal==1.37.0
+requests==2.34.2

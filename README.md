@@ -194,32 +194,35 @@ Outline:
 1. Register two Entra app registrations: one for the collectors (Graph
    app-only, client-credentials — `DeviceManagementManagedDevices.Read.All`,
    `SecurityEvents.Read.All`, `SecurityAlert.Read.All`,
-   `AuditLog.Read.All`), one for the dashboard's Easy Auth.
+   `AuditLog.Read.All` **and** `Directory.Read.All` — Microsoft Graph
+   requires both together for app-only calls to `GET /auditLogs/signIns`,
+   not `AuditLog.Read.All` alone), one for the dashboard's Easy Auth.
 2. `az deployment group create -g <rg> -f infra/main.bicep -p infra/main.parameters.dev.json`
    (run `what-if` first — see `deploy.yml`).
 3. Set `GRAPH_CLIENT_SECRET` (or switch to a certificate credential) on the
    Function App out-of-band — deliberately not in Bicep params.
 4. Deploy `collectors/` and `app/` via `.github/workflows/deploy.yml`
-   (`workflow_dispatch`, gated on the `dev`/`production` GitHub Environments).
+   (`workflow_dispatch`, gated on the `dev`/`prod` GitHub Environments).
 
 ## Testing
 
 ```powershell
 # collectors
 cd collectors; py -3.11 -m venv .venv; .\.venv\Scripts\pip install -r requirements-dev.txt
-.\.venv\Scripts\pytest -q    # 47 passed
+.\.venv\Scripts\pytest -q    # 60 passed
 .\.venv\Scripts\ruff check .  # All checks passed
 
 # app (demo mode)
 cd ..\app; py -3.11 -m venv .venv; .\.venv\Scripts\pip install -r requirements-dev.txt
-$env:DEMO_DATA="1"; .\.venv\Scripts\pytest -q   # 31 passed (incl. /healthz)
+$env:DEMO_DATA="1"; .\.venv\Scripts\pytest -q   # 44 passed (incl. /healthz)
 .\.venv\Scripts\ruff check .   # All checks passed
 
 # container image (EP-5)
 docker build -t secdash-web:local -f app\Dockerfile app   # 256MB
-docker run --rm -p 8000:8000 -e DEMO_DATA=1 secdash-web:local
+docker run --rm -d --name secdash-smoke -p 8000:8000 -e DEMO_DATA=1 secdash-web:local
 curl http://127.0.0.1:8000/healthz   # {"status":"ok"}
 trivy image --severity HIGH,CRITICAL --exit-code 1 --ignorefile app\.trivyignore secdash-web:local
+docker stop secdash-smoke
 ```
 
 CI (`.github/workflows/ci.yml`) runs both suites plus `az bicep build` on
@@ -254,9 +257,10 @@ installed in the runtime stage.
 ```
 docker build -t secdash-web:local -f app/Dockerfile app
 # Image size: 256MB (target: < 300MB)
-docker run --rm -p 8000:8000 -e DEMO_DATA=1 secdash-web:local
+docker run --rm -d --name secdash-smoke -p 8000:8000 -e DEMO_DATA=1 secdash-web:local
 curl http://127.0.0.1:8000/healthz   # {"status":"ok"}, HTTP 200
 docker inspect secdash-smoke --format "{{.Config.User}}"   # appuser
+docker stop secdash-smoke
 ```
 
 `docker-compose.yml` (repo root) wraps the same build for a one-command
@@ -264,13 +268,13 @@ local demo run: `docker compose up --build`.
 
 ### Image CI (`.github/workflows/image.yml`)
 
-Gated identically to `deploy.yml`: `workflow_dispatch` only, no push
-trigger, requires the target GitHub Environment (`dev`/`production`) with
-required reviewers configured in **Settings → Environments** as the
-approval gate, and OIDC federated credentials (no stored client secret).
-The build + Trivy scan job (`build-scan`) needs no cloud credentials and
-runs regardless of approval; only the ACR push job (`push-acr`) is gated
-behind the environment, since that's the step needing OIDC.
+`build-scan` (image build + Trivy) runs continuously — on every pull
+request and every push to `dev`/`master` — since it needs no cloud
+credentials. `push-acr` only runs on a manual `workflow_dispatch`, gated on
+the target GitHub Environment (`dev`/`prod`) with required reviewers
+configured in **Settings → Environments** as the approval gate, plus OIDC
+federated credentials (no stored client secret) — that's the job that
+actually needs Azure access.
 
 - **Build:** `docker build -f app/Dockerfile app`.
 - **Scan:** [Trivy](https://trivy.dev) (`aquasecurity/trivy-action`),
@@ -385,7 +389,7 @@ running in demo mode once the user reviews the app locally —
   real audit table once that project ships.
 - Wire up `AZURE_CLIENT_ID` / `AZURE_TENANT_ID` / `AZURE_SUBSCRIPTION_ID` as
   GitHub Environment variables and configure OIDC federated credentials for
-  `deploy.yml`; add required reviewers to the `dev`/`production` GitHub
+  `deploy.yml`; add required reviewers to the `dev`/`prod` GitHub
   Environments for the approval gate.
 - Capture screenshots for the README once you've reviewed the app in demo
   mode.

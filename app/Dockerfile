@@ -12,8 +12,16 @@
 #   docker run --rm -p 8000:8000 -e DEMO_DATA=1 secdash-web:local
 #   curl http://127.0.0.1:8000/healthz
 
+# Pinned by digest (not just the `3.11-slim` tag) so a tag repoint upstream
+# can't silently change what gets built/deployed — Trivy scans and the image
+# actually shipped stay reproducible until this digest is deliberately
+# refreshed. Refresh with:
+#   docker buildx imagetools inspect python:3.11-slim --format '{{json .Manifest.Digest}}'
+# and re-run the Trivy scan (.github/workflows/image.yml) before merging.
+ARG PYTHON_SLIM_DIGEST=sha256:db3ff2e1800a8581e2c48a27c3995339d47bdf046da21c7627accd3d51053a93
+
 # ---- Stage 1: builder ------------------------------------------------------
-FROM python:3.11-slim AS builder
+FROM python:3.11-slim@${PYTHON_SLIM_DIGEST} AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -45,7 +53,7 @@ RUN pip install --no-cache-dir --no-compile -r requirements.txt \
         /opt/venv/lib/python3.11/site-packages/wheel*
 
 # ---- Stage 2: runtime -------------------------------------------------------
-FROM python:3.11-slim AS runtime
+FROM python:3.11-slim@${PYTHON_SLIM_DIGEST} AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
