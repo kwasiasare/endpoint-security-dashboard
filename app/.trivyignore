@@ -1,0 +1,70 @@
+# Trivy allow-list for the secdash-web image (EP-5 container CI, see
+# .github/workflows/image.yml). Read by `trivy image --ignorefile .trivyignore`.
+#
+# Everything listed here was verified by a local `trivy image --severity
+# HIGH,CRITICAL secdash-web:local` scan on 2026-07-27 against the
+# python:3.11-slim base (Debian 13 "trixie"). Every entry is an OS-level
+# package Debian has not yet shipped a fix for (blank "Fixed Version",
+# several explicitly marked `fix_deferred` by the Debian security team) —
+# there is no newer base-image tag or package version that resolves them
+# today. None of the affected binaries (perl, gzip, mount/util-linux, acl,
+# ncurses, login/shadow-utils) are invoked by the application: the container
+# runs a single non-root `uvicorn` process serving the FastAPI app, with no
+# shell, cron, or archive-extraction code path reachable from outside.
+#
+# Re-audit whenever python:3.11-slim is bumped (Dependabot/manual) — remove
+# any line below once Debian ships a fix and the rebuilt image no longer
+# reports it; add new entries only with the same justification (no fix
+# available + not exercised by app code), never as a blanket suppression.
+
+# util-linux suite (bsdutils, libblkid1, libsmartcols1, libuuid1, util-linux)
+# — integer overflow in libblkid partition parsing. Not used: the app does
+# no block-device/partition access.
+CVE-2026-53615
+
+# gzip — buffer overflow in LZH decompression. Not used: no archive
+# handling in the app or its dependencies at runtime.
+CVE-2026-41992
+
+# libacl1 — symlink traversal privilege escalation via libacl functions.
+# Not used: the app process never manipulates POSIX ACLs.
+CVE-2026-54369
+
+# ncurses (libncursesw6, libtinfo6, ncurses-base) — buffer overflow. Not
+# used: no interactive terminal UI, the container runs a single background
+# server process.
+CVE-2025-69720
+
+# perl-base — silently-incorrect regex compilation under certain patterns.
+# Not used: no Perl code executes in this image or in the app's request
+# path.
+CVE-2026-13221
+
+# perl-archive-tar (vendored in perl-base) — path traversal via crafted
+# symlinks in tar extraction. Debian: fix_deferred. Not used: no tar
+# extraction in the app.
+CVE-2026-42496
+
+# perl Storable — signed integer overflow. Not used: no Perl
+# serialization anywhere in this image.
+CVE-2026-57433
+
+# perl — heap buffer overflow compiling regexes on 32-bit builds. This
+# image is built for linux/amd64 only; not exercised regardless.
+CVE-2026-8376
+
+# perl-Archive-Tar — arbitrary file modification via crafted hardlinks
+# during extraction. Debian: fix_deferred. Not used: no tar extraction.
+CVE-2026-42497
+
+# perl-IO-Compress — arbitrary code execution via attacker-controlled
+# output glob. Not used: no Perl compression calls.
+CVE-2026-48962
+
+# perl — integer overflow in string measurement internals. Not used: no
+# Perl execution path in the app.
+CVE-2026-57432
+
+# perl-Archive-Tar — DoS via crafted tar header with an oversized entry.
+# Debian: fix_deferred. Not used: no tar extraction.
+CVE-2026-9538

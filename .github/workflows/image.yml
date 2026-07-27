@@ -1,0 +1,113 @@
+name: Container Image
+
+# Gated the same way deploy.yml is gated: workflow_dispatch only (no push
+# trigger), requiring the target GitHub Environment (dev/production) to
+# exist with required reviewers configured in repo Settings -> Environments
+# (not expressible in YAML) as the approval gate, plus OIDC federated
+# credentials for a deployment service principal (AZURE_CLIENT_ID /
+# AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID repo/environment variables — no
+# client secret stored anywhere). The build + Trivy scan steps run
+# regardless of environment approval (they need no cloud credentials); only
+# the ACR push is gated behind it, since that's the step that needs OIDC.
+#
+# NOT wired up or exercised as part of the initial build (see README
+# "TODOs for the user"): this workflow requires real Azure credentials and
+# a real ACR instance, both out of scope until the user provisions them via
+# infra/main.bicep + infra/modules/containerApps.bicep.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment (selects which ACR/OIDC credentials to use)"
+        required: true
+        default: dev
+        type: choice
+        options: [dev, production]
+
+permissions:
+  id-token: write # required for OIDC federated login
+  contents: read
+
+env:
+  IMAGE_NAME: secdash-web
+
+jobs:
+  build-scan:
+    name: Build image and scan with Trivy
+    runs-on: ubuntu-latest
+    outputs:
+      image-tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute image tag
+        id: tag
+        run: echo "tag=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build image
+        run: |
+          docker build \
+            -t "$IMAGE_NAME:${{ steps.tag.outputs.tag }}" \
+            -f app/Dockerfile \
+            app
+
+      - name: Report image size
+        run: docker image inspect "$IMAGE_NAME:${{ steps.tag.outputs.tag }}" --format 'Image size: {{.Size}} bytes'
+
+      # Fails the job on any un-ignored HIGH/CRITICAL finding. Allow-listed
+      # CVEs (all currently-unfixed base-image OS packages, documented
+      # individually) live in app/.trivyignore — see that file's header for
+      # the review policy.
+      - name: Trivy scan (fail on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: "${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}"
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          trivyignores: app/.trivyignore
+          scanners: vuln
+
+      - name: Save image as artifact for the push job
+        run: docker save "$IMAGE_NAME:${{ steps.tag.outputs.tag }}" -o image.tar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-tar
+          path: image.tar
+          retention-days: 1
+
+  push-acr:
+    name: Push to ACR (gated)
+    runs-on: ubuntu-latest
+    needs: build-scan
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-tar
+
+      - name: Load image
+        run: docker load -i image.tar
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # ACR name mirrors infra/main.bicep's naming convention: namePrefix
+      # with hyphens stripped + "acr" (ACR names must be alphanumeric only).
+      # For namePrefix "secdash-<env>" that's "secdash<env>acr".
+      - name: ACR login
+        run: az acr login --name "secdash${{ inputs.environment }}acr"
+
+      - name: Tag and push
+        run: |
+          IMAGE_TAG="${{ needs.build-scan.outputs.image-tag }}"
+          ACR_LOGIN_SERVER="secdash${{ inputs.environment }}acr.azurecr.io"
+          docker tag "$IMAGE_NAME:$IMAGE_TAG" "$ACR_LOGIN_SERVER/$IMAGE_NAME:$IMAGE_TAG"
+          docker tag "$IMAGE_NAME:$IMAGE_TAG" "$ACR_LOGIN_SERVER/$IMAGE_NAME:latest"
+          docker push "$ACR_LOGIN_SERVER/$IMAGE_NAME:$IMAGE_TAG"
+          docker push "$ACR_LOGIN_SERVER/$IMAGE_NAME:latest"
