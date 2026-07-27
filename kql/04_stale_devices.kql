@@ -1,0 +1,10 @@
+// Question: Which enrolled devices haven't checked in for 30+ days, and how
+//   stale are they exactly? (Candidates for retirement / owner follow-up.)
+// Table: SecStaleDevices_CL
+// Expected output: the most recent snapshot's stale device list, one row per
+//   device, sorted by longest since last sync. Powers the "stale devices"
+//   table view.
+SecStaleDevices_CL
+| where TimeGenerated == toscalar(SecStaleDevices_CL | summarize max(TimeGenerated))
+| project DeviceName, OwnerUPN, OperatingSystem, ComplianceState, LastSyncDateTime, DaysSinceSync
+| order by DaysSinceSync desc

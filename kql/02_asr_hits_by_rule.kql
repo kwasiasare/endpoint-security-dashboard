@@ -1,0 +1,25 @@
+// Question: Which Attack Surface Reduction (ASR) rules are firing most often,
+//   and are hits trending up or down week over week?
+// Table: SecDefenderAlerts_CL (rows where AsrRuleName is populated — see
+//   collectors/collectors_impl/defender_alerts.py for how ASR rule names are
+//   extracted from the alerts_v2 feed; this is a documented approximation,
+//   not a dedicated Advanced Hunting ASR audit feed).
+// Expected output: one row per ASR rule with hit counts for the current and
+//   prior 7-day windows and the percentage change. Powers the "ASR hits by
+//   rule" bar chart.
+let currentWindow = SecDefenderAlerts_CL
+    | where isnotempty(AsrRuleName)
+    | where TimeGenerated >= ago(7d)
+    | summarize CurrentHits = count() by AsrRuleName;
+let priorWindow = SecDefenderAlerts_CL
+    | where isnotempty(AsrRuleName)
+    | where TimeGenerated between (ago(14d) .. ago(7d))
+    | summarize PriorHits = count() by AsrRuleName;
+currentWindow
+| join kind=fullouter priorWindow on AsrRuleName
+| project
+    AsrRuleName = coalesce(AsrRuleName, AsrRuleName1),
+    CurrentHits = coalesce(CurrentHits, 0),
+    PriorHits = coalesce(PriorHits, 0)
+| extend PercentChange = iif(PriorHits == 0, real(null), round(100.0 * (CurrentHits - PriorHits) / PriorHits, 1))
+| order by CurrentHits desc

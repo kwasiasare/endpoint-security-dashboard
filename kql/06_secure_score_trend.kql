@@ -1,0 +1,10 @@
+// Question: How has our overall Microsoft Secure Score percentage trended
+//   over the last 30 days?
+// Table: SecSecureScore_CL
+// Expected output: one row per hour with the summary percentage score.
+//   Powers a secure-score sparkline/gauge on the dashboard home page.
+SecSecureScore_CL
+| where RecordType == "Summary"
+| where TimeGenerated >= ago(30d)
+| summarize PercentageScore = avg(PercentageScore) by bin(TimeGenerated, 1h)
+| order by TimeGenerated asc

@@ -1,0 +1,16 @@
+// Question: Which applications generate the most sign-in failures over the
+//   last 7 days, broken down by whether Conditional Access was a factor?
+// Table: SecSignInFailures_CL
+// Expected output: one row per app with total failures and the count where
+//   ConditionalAccessStatus == "failure" specifically (vs. plain bad
+//   credentials/MFA issues).
+SecSignInFailures_CL
+| where TimeGenerated >= ago(7d)
+| summarize
+    TotalFailures = count(),
+    CAFailures = countif(ConditionalAccessStatus == "failure"),
+    UniqueUsers = dcount(UserPrincipalName)
+    by AppDisplayName
+| extend CAFailurePercentage = round(100.0 * CAFailures / TotalFailures, 1)
+| order by TotalFailures desc
+| take 20

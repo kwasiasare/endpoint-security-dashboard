@@ -1,0 +1,14 @@
+// Question: What percentage of the managed fleet is disk-encrypted, broken
+//   down by platform? (Common audit/compliance question.)
+// Table: SecDeviceCompliance_CL
+// Expected output: one row per OS with encrypted count, total count, and
+//   percentage encrypted, from the latest snapshot.
+let latest = toscalar(SecDeviceCompliance_CL | summarize max(TimeGenerated));
+SecDeviceCompliance_CL
+| where TimeGenerated == latest
+| summarize
+    Encrypted = countif(IsEncrypted == true),
+    TotalDevices = count()
+    by OperatingSystem
+| extend EncryptedPercentage = round(100.0 * Encrypted / TotalDevices, 1)
+| order by EncryptedPercentage asc

@@ -1,0 +1,16 @@
+// Question: What are the top Defender alert categories over the last 7 days,
+//   and what's the average time-to-resolution for each (where resolved)?
+// Table: SecDefenderAlerts_CL
+// Expected output: one row per category with alert count and average
+//   resolution time in hours (null where nothing in the window resolved).
+SecDefenderAlerts_CL
+| where TimeGenerated >= ago(7d)
+| extend ResolutionHours = iff(
+    Status == "resolved" and isnotempty(LastUpdateDateTime),
+    datetime_diff('minute', todatetime(LastUpdateDateTime), todatetime(CreatedDateTime)) / 60.0,
+    real(null))
+| summarize
+    AlertCount = count(),
+    AvgResolutionHours = round(avg(ResolutionHours), 1)
+    by Category
+| order by AlertCount desc

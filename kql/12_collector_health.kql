@@ -1,0 +1,16 @@
+// Question: Are all five collector functions actually landing data on
+//   schedule, or has one silently stopped ingesting? (Ops/on-call check.)
+// Tables: SecDeviceCompliance_CL, SecDefenderAlerts_CL, SecSecureScore_CL,
+//   SecStaleDevices_CL, SecSignInFailures_CL
+// Expected output: one row per table with the most recent TimeGenerated and
+//   minutes since that ingest. A row with MinutesSinceLastIngest well beyond
+//   ~120 (2x the hourly cadence) indicates a stuck or failing collector.
+union
+    (SecDeviceCompliance_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecDeviceCompliance_CL"),
+    (SecDefenderAlerts_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecDefenderAlerts_CL"),
+    (SecSecureScore_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecSecureScore_CL"),
+    (SecStaleDevices_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecStaleDevices_CL"),
+    (SecSignInFailures_CL | summarize LastIngest = max(TimeGenerated) | extend TableName = "SecSignInFailures_CL")
+| extend MinutesSinceLastIngest = datetime_diff('minute', now(), LastIngest)
+| project TableName, LastIngest, MinutesSinceLastIngest
+| order by MinutesSinceLastIngest desc

@@ -1,0 +1,11 @@
+// Question: What are the most recent EP-1 automation failures, and why did
+//   they fail? (Triage feed for the automation activity page.)
+// Table: IdentityAutomationAudit_CL (see caveat in 10_automation_activity_summary.kql)
+// Expected output: the 25 most recent failed runs with target and detail
+//   message, newest first.
+IdentityAutomationAudit_CL
+| where TimeGenerated >= ago(14d)
+| where Outcome == "Failure"
+| project TimeGenerated, ActionType, TargetUPN, DetailMessage
+| order by TimeGenerated desc
+| take 25

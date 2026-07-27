@@ -1,0 +1,14 @@
+// Question: What's the current mix of open Defender alert severities, and how
+//   many are still unresolved (new/inProgress)?
+// Table: SecDefenderAlerts_CL
+// Expected output: one row per severity with total and open counts. Powers
+//   the "alert severity mix" donut/bar chart.
+SecDefenderAlerts_CL
+| where TimeGenerated >= ago(30d)
+| summarize
+    TotalAlerts = count(),
+    OpenAlerts = countif(Status in ("new", "inProgress"))
+    by Severity
+| extend OpenPercentage = round(100.0 * OpenAlerts / TotalAlerts, 1)
+| order by
+    case(Severity == "high", 0, Severity == "medium", 1, Severity == "low", 2, Severity == "informational", 3, 4) asc

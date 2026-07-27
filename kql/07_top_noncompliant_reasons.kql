@@ -1,0 +1,15 @@
+// Question: Which operating systems contribute the most non-compliant
+//   devices right now, and what fraction of that OS's fleet is affected?
+// Table: SecDeviceCompliance_CL
+// Expected output: one row per OS with non-compliant count, total count, and
+//   percentage. Helps target remediation (e.g. "iOS is 40% non-compliant").
+let latest = toscalar(SecDeviceCompliance_CL | summarize max(TimeGenerated));
+SecDeviceCompliance_CL
+| where TimeGenerated == latest
+| summarize
+    NonCompliant = countif(ComplianceState == "noncompliant"),
+    TotalDevices = count()
+    by OperatingSystem
+| extend NonCompliantPercentage = round(100.0 * NonCompliant / TotalDevices, 1)
+| where NonCompliant > 0
+| order by NonCompliant desc

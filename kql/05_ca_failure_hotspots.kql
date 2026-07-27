@@ -1,0 +1,15 @@
+// Question: Where are Conditional Access / sign-in failures concentrated —
+//   which apps, locations, and policies see the most blocked or failed
+//   sign-ins in the last 24 hours?
+// Table: SecSignInFailures_CL
+// Expected output: one row per (AppDisplayName, Location) pair with a
+//   failure count and the most common failure reason. Powers the "CA failure
+//   hotspots" table/heatmap view.
+SecSignInFailures_CL
+| where TimeGenerated >= ago(24h)
+| summarize
+    FailureCount = count(),
+    TopFailureReason = top(1, FailureReason)
+    by AppDisplayName, Location = coalesce(Location, "Unknown")
+| order by FailureCount desc
+| take 25

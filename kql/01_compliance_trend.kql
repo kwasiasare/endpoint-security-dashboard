@@ -1,0 +1,16 @@
+// Question: How has fleet-wide device compliance trended over the last 14 days?
+// Table: SecDeviceCompliance_CL
+// Expected output: one row per hour bucket with counts of compliant / non-compliant
+//   / in-grace-period / other devices, plus a compliance percentage. Powers the
+//   "compliance trend" line chart on the dashboard home page.
+SecDeviceCompliance_CL
+| where TimeGenerated >= ago(14d)
+| summarize
+    Compliant = countif(ComplianceState == "compliant"),
+    NonCompliant = countif(ComplianceState == "noncompliant"),
+    InGracePeriod = countif(ComplianceState == "inGracePeriod"),
+    Other = countif(ComplianceState !in ("compliant", "noncompliant", "inGracePeriod")),
+    TotalDevices = dcount(DeviceId)
+    by bin(TimeGenerated, 1h)
+| extend CompliancePercentage = round(100.0 * Compliant / TotalDevices, 1)
+| order by TimeGenerated asc

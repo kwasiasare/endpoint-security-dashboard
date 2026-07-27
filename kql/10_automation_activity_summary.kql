@@ -1,0 +1,18 @@
+// Question: What has the EP-1 identity lifecycle automation done in the last
+//   7 days — how many runs, successes, and failures per action type?
+// Table: IdentityAutomationAudit_CL (owned by the EP-1 Identity Lifecycle
+//   Automation project; this query assumes that project's committed schema —
+//   TimeGenerated, ActionType, TargetUPN, Outcome, DetailMessage. Reconcile
+//   column names here once EP-1 ships if they differ.)
+// Expected output: one row per ActionType with run counts by outcome. Powers
+//   the dashboard's "automation activity" page.
+IdentityAutomationAudit_CL
+| where TimeGenerated >= ago(7d)
+| summarize
+    TotalRuns = count(),
+    Succeeded = countif(Outcome == "Success"),
+    Failed = countif(Outcome == "Failure"),
+    Skipped = countif(Outcome == "Skipped")
+    by ActionType
+| extend SuccessPercentage = round(100.0 * Succeeded / TotalRuns, 1)
+| order by TotalRuns desc
