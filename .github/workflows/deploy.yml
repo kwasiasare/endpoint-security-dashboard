@@ -1,11 +1,11 @@
-﻿name: Deploy
+name: Deploy
 
 # Gated, manual-only deployment: no push trigger. Requires the `dev`/`prod`
 # GitHub Environment to exist with required reviewers configured in repo
-# Settings -> Environments (not expressible in YAML) â€” that's the approval
+# Settings -> Environments (not expressible in YAML) — that's the approval
 # gate. Also requires OIDC federated credentials for a deployment service
 # principal (AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID
-# repo/environment variables â€” no client secret is stored anywhere).
+# repo/environment variables — no client secret is stored anywhere).
 #
 # NOT wired up or exercised as part of the initial build (see README "TODOs
 # for the user"): this workflow requires real Azure credentials and a real
@@ -24,7 +24,7 @@ permissions:
   id-token: write # required for OIDC federated login
   contents: read
 
-# Single source of truth for the environment value â€” every job below derives
+# Single source of truth for the environment value — every job below derives
 # its parameter file path, Function App name, and web app name from this one
 # variable rather than re-deriving/hardcoding it, so `dev`/`prod` can never
 # drift out of sync with infra/main.parameters.*.json or the
@@ -117,8 +117,8 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       # Dev deploys land on the App Service "preview" slot (Azure's
-      # built-in preview-environment feature) â€” never a separate resource
-      # group â€” per the program's standing infra rule.
+      # built-in preview-environment feature) — never a separate resource
+      # group — per the program's standing infra rule.
       - name: Deploy to web app (preview slot)
         if: inputs.environment == 'dev'
         uses: azure/webapps-deploy@v3
@@ -133,4 +133,3 @@ jobs:
         with:
           app-name: secdash-${{ env.ENVIRONMENT }}-web
           package: app
-
