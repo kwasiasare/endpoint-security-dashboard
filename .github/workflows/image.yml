@@ -57,7 +57,9 @@ jobs:
             app
 
       - name: Report image size
-        run: docker image inspect "$IMAGE_NAME:${{ steps.tag.outputs.tag }}" --format 'Image size: {{.Size}} bytes'
+        run: >
+          docker image inspect "$IMAGE_NAME:${{ steps.tag.outputs.tag }}"
+          --format 'Image size: {{.Size}} bytes'
 
       # Fails the job on any un-ignored HIGH/CRITICAL finding. Allow-listed
       # CVEs (all currently-unfixed base-image OS packages, documented
