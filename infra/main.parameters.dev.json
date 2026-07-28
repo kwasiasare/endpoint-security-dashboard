@@ -1,13 +1,14 @@
-{
+﻿{
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
   "contentVersion": "1.0.0.0",
   "parameters": {
     "namePrefix": { "value": "secdash-dev" },
     "logRetentionInDays": { "value": 90 },
-    "aadTenantId": { "value": "<dev-tenant-guid>" },
-    "graphClientId": { "value": "<collectors-app-registration-client-id>" },
-    "webAadClientId": { "value": "<dashboard-easy-auth-app-registration-client-id>" },
+    "aadTenantId": { "value": "87b46d91-7995-4bc2-930f-0f49a44da529" },
+    "graphClientId": { "value": "46493a4b-f454-4086-a321-9d269b0e1bdf" },
+    "webAadClientId": { "value": "4feca76e-40a3-4f61-ad26-06e8e51245d8" },
     "appServicePlanSku": { "value": "B1" },
     "deployPreviewSlot": { "value": true }
   }
 }
+
