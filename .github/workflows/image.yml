@@ -87,7 +87,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: build-scan
     if: github.event_name == 'workflow_dispatch'
-    environment: ${{ inputs.environment }}
+    # Fallback matters: on push/PR events `inputs` is empty, and an
+    # environment key that evaluates to "" invalidates the whole workflow
+    # even though this job is skipped on those events.
+    environment: ${{ inputs.environment || 'dev' }}
     steps:
       - uses: actions/download-artifact@v4
         with:
